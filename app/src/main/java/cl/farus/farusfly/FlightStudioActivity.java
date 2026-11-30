@@ -106,6 +106,8 @@ public final class FlightStudioActivity extends Activity {
         addText(root, "Perfil para bicicleta o motocicleta", 15, MUTED, false);
         subjectSpinner = new Spinner(this);
         subjectSpinner.setAdapter(adapter(new String[]{"Bicicleta", "Motocicleta"}));
+        android.content.SharedPreferences preferences = getPreferences(MODE_PRIVATE);
+        subjectSpinner.setSelection(preferences.getInt("follow_subject", 0));
         addToRoot(subjectSpinner);
         int savedDistance = getPreferences(MODE_PRIVATE).getInt("follow_distance", 15);
         int savedAltitude = getPreferences(MODE_PRIVATE).getInt("follow_altitude", 8);
@@ -116,12 +118,12 @@ public final class FlightStudioActivity extends Activity {
         verticalCheck = new CheckBox(this);
         verticalCheck.setText("Planificar encuadre vertical 9:16");
         verticalCheck.setTextColor(Color.WHITE);
-        verticalCheck.setChecked(true);
+        verticalCheck.setChecked(preferences.getBoolean("follow_vertical", true));
         addToRoot(verticalCheck);
         followAudioCheck = new CheckBox(this);
         followAudioCheck.setText("Incluir micrófono del teléfono en el plan");
         followAudioCheck.setTextColor(Color.WHITE);
-        followAudioCheck.setChecked(true);
+        followAudioCheck.setChecked(preferences.getBoolean("follow_audio", true));
         addToRoot(followAudioCheck);
         followSummary = addPanel(root);
         Button save = button("Guardar perfil de práctica", () -> saveFollowProfile());
@@ -154,6 +156,9 @@ public final class FlightStudioActivity extends Activity {
         getPreferences(MODE_PRIVATE).edit()
                 .putInt("follow_distance", followDistance.getProgress() + 5)
                 .putInt("follow_altitude", followAltitude.getProgress())
+                .putInt("follow_subject", subjectSpinner.getSelectedItemPosition())
+                .putBoolean("follow_vertical", verticalCheck.isChecked())
+                .putBoolean("follow_audio", followAudioCheck.isChecked())
                 .apply();
         refreshFollowSummary();
         toast("Perfil guardado en este teléfono.");
@@ -321,7 +326,7 @@ public final class FlightStudioActivity extends Activity {
 
     private void buildExportPlanner() {
         addHeader("4 · Vertical, 4K y cámara lenta");
-        addText(root, "Guarda un preset de edición para el video capturado. La pantalla de captura actual no transforma el archivo.",
+        addText(root, "Configura un preset de edición para el video capturado. La selección no transforma ni guarda un archivo procesado.",
                 15, MUTED, false);
         exportVerticalCheck = new CheckBox(this);
         exportVerticalCheck.setText("Preparar encuadre vertical 9:16");
