@@ -1,33 +1,32 @@
-# FarusFly 0.8.2 — integración y estado verificable
+# FarusFly 0.9.0 — integración y validación pendiente
 
-## Incluido en el código
+## Base integrada
 
-- Registro/conexión DJI SDK V4 y vista previa de video en modo de solo lectura.
-- Detector ML Kit en modo de flujo, con captura a baja resolución y frecuencia reducida.
-- Zona virtual central; el recuadro se pone rojo y se muestra una alerta visual cuando un objeto la cruza.
-- Controles para activar/desactivar IA y detener cámara.
-- Micrófono local, video local y simulador sin comandos de vuelo.
-- Identificador Android cl.farus.farusfly; versión 0.8.2.
+- DJI Mobile SDK V4, registro de aplicación y vista previa DJI en modo de solo lectura.
+- Alertas visuales en el teléfono con ML Kit Object Detection y una zona virtual.
+- Grabación del flujo DJI con audio del micrófono en MP4, además de grabación de audio independiente.
+- La grabación MP4 de FarusFly usa la vista previa, limitada actualmente a 1280×720 y 12 fps; no sustituye la captura original en microSD.
+- Pantalla Studio con perfil editable de bicicleta/motocicleta (15 m horizontal, 8 m relativa al despegue por defecto), ejemplos de QuickShots, Reverse Reveal AI y simulador local de vuelo.
+- Presets de intención para vertical 9:16, 60 fps e IA de audio/video.
+- Botones de gesto demostrativo para ilustrar el flujo de interacción.
 
-## Verificación de compilación y pendientes físicos
+## Límites funcionales actuales
 
-- GitHub Actions completó correctamente assembleDebug para la versión 0.8.2 y publicó FarusFly-debug-apk. El APK contiene el package cl.farus.farusfly y el secreto DJI_APP_KEY fue provisto al proceso de compilación.
-- No se ha probado la detección sobre video real del Mini 2, el rendimiento en el teléfono ni la inicialización real del SDK.
-- El primer uso de ML Kit puede depender de la disponibilidad/instalación del modelo de Google Play services.
-- El detector genérico no está entrenado para obstáculos y devuelve cajas 2D. No infiere distancia, profundidad o riesgo de colisión y puede omitir cables delgados.
-- No se implementó control de vuelo, frenado, seguimiento autónomo ni evitación automática.
+- Ningún perfil o botón del Studio envía órdenes al Mini 2.
+- El simulador usa coordenadas virtuales y no GPS del teléfono.
+- Las vistas de QuickShots y gestos son demostraciones gráficas, no detección en vivo.
+- No se incluye reconocimiento biométrico del propietario, reconocimiento de manos, interpolación IA de cuadros, exportación vertical 4K ni reducción IA de ruido.
+- La cámara Mini 2 graba 4K y 2.7K hasta 30 fps, o 1080p hasta 60 fps. DJI especifica que no tiene seguimiento automático de objetos ni evitación de obstáculos.
+- ML Kit entrega cuadros visuales experimentales; no calcula profundidad ni distancia real.
 
-## Cómo usar la capa visual
+## Antes de entregar un APK
 
-1. Configura localmente la DJI App Key para cl.farus.farusfly; no publiques la clave.
-2. Conecta el teléfono y control según el procedimiento DJI normal.
-3. Pulsa Activar vista DJI y confirma que aparece video.
-4. Pulsa Iniciar alertas visuales IA (zona virtual). Espera a que el modelo esté disponible y revisa los cuadros sobre la imagen.
-5. Detén la IA y la vista antes de cerrar la aplicación.
+1. Compilar `gradle :app:assembleDebug` con Android SDK 36, Gradle 8.13, JDK 17 y `DJI_APP_KEY`.
+2. Instalar y abrir en el teléfono objetivo para revisar navegación y permisos.
+3. Con el Mini 2 inmovilizado y hélices retiradas, comprobar registro DJI y video.
+4. Revisar grabación MP4 con pista de video y micrófono.
+5. Probar cada simulación sin aeronave y confirmar que no aparece ningún flujo de órdenes DJI.
+6. Sólo después, validar imagen y latencia con el dron en un entorno controlado, manteniendo siempre el mando manual.
 
-Empieza con el dron apagado; después, prueba la imagen con la aeronave inmovilizada y hélices retiradas. Mantén vigilancia manual: la superposición no es un equipo de seguridad.
+La compilación 0.9.0 y las comprobaciones en dispositivo aún no están confirmadas.
 
-## Referencias
-
-- ML Kit Object Detection Android: https://developers.google.com/ml-kit/vision/object-detection/android
-- DJI Mini 2 FAQ: https://www.dji.com/mini-2

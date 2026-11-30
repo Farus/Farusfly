@@ -1,31 +1,50 @@
-# FarusFly 0.8.3 — alertas visuales IA (sin control de vuelo)
+# FarusFly 0.9.0 — Studio de práctica y alertas visuales
 
-Aplicación Android Java, identificador `cl.farus.farusfly`. La versión 0.8.3 declara Android API 35 como objetivo para incorporar protecciones modernas de Android.
+Aplicación Android Java para DJI Mini 2, paquete `cl.farus.farusfly`, basada en DJI Mobile SDK V4. El Studio organiza perfiles y enseña trayectorias en pantalla; sus controles son simulaciones locales y no envían órdenes de vuelo.
 
-## Funciones incluidas
+## Funciones
 
-- Vista previa de video DJI SDK V4 en modo de solo lectura.
-- Análisis local de imagen con Google ML Kit Object Detection en modo de flujo.
-- Cuadros sobre objetos detectados y una zona virtual central. El cuadro se vuelve rojo y aparece una alerta cuando un objeto cruza esa zona.
-- Botones para iniciar y detener el análisis.
-- Grabación de audio con el micrófono del teléfono, selección de video local y simulación de seguimiento sin transmitir órdenes.
+- Vista previa de la cámara DJI y grabación MP4 con el micrófono del teléfono. La captura de pantalla se guarda a 1280×720 y 12 fps.
+- Alertas visuales locales con Google ML Kit Object Detection. La IA muestra objetos y una zona virtual; no mide distancia ni evita obstáculos.
+- Perfil de práctica para bicicleta o motocicleta: separación horizontal inicial de 15 m, altura relativa de 8 m y encuadre 9:16, editables y guardados localmente.
+- Vista animada de Reverse Reveal AI con los parámetros solicitados: 15→40 m, 8→25 m, 20 segundos, reproducción invertida y audio marcado para mejora IA.
+- Ejemplos visuales de Dronie, Helix, Rocket, Circle y Boomerang.
+- Simulador de vuelo local con avance, retroceso, desplazamiento lateral y altura relativa.
+- Presets de edición para formato vertical, cámara lenta a 60 fps e intención de mejora de audio.
 
-## Límites de la alerta
+## Qué significa “simulación” en esta versión
 
-Es una ayuda visual experimental, no un sistema certificado de detección o evitación. El detector genérico busca objetos prominentes en la imagen; no fue entrenado para obstáculos. Puede pasar por alto cables, ramas finas, vidrio, objetos pequeños, escenas oscuras o elementos fuera del encuadre. La zona sólo comprueba si el cuadro 2D del objeto cruza una región de pantalla: no estima distancia, profundidad, velocidad de aproximación ni trayectoria. La alerta no hace que el dron frene o esquive.
+FarusFly 0.9.0 no inicia QuickShots, no sigue una bicicleta o motocicleta en vuelo, no reconoce al propietario por cámara y no detecta gestos. El perfil, las rutas, los QuickShots y los gestos se muestran para configurar o practicar. La pantalla informa cuando un modelo o procesador de video aún no está integrado.
 
-DJI confirma que el Mini 2 no admite evitación de obstáculos ni seguimiento automático de objetos: https://www.dji.com/mini-2. Mantén control manual, línea de vista y distancia prudente.
+Los cuadros de ML Kit son una alerta visual experimental. No son detección certificada de obstáculos y no controlan el Mini 2. Mantén siempre el control manual y la línea de vista.
 
-## Privacidad y modelo
+## Límites de la cámara DJI Mini 2
 
-El análisis se ejecuta en el teléfono; FarusFly no envía imágenes a un servidor propio. ML Kit puede requerir que Google Play services instale o descargue el modelo antes del primer uso; el primer inicio puede tardar y requiere conectividad disponible. La detección se limita a cerca de 1,4 cuadros por segundo y al objeto más prominente para reducir carga. No hay un modelo entrenado específicamente para cables u obstáculos.
+La cámara no tiene modo retrato nativo. DJI especifica video 4K y 2.7K hasta 30 fps, y 1080p hasta 60 fps. Un archivo vertical 9:16 obtenido desde el video 4K horizontal necesita recorte y ampliación; la ampliación no recupera detalle que la cámara no capturó. Crear 4K/60 con interpolación requiere un modelo de video que no está incluido en esta versión. El audio se graba desde el micrófono del teléfono; el denoising IA aún no está instalado.
+
+DJI indica que Mini 2 no admite evitación de obstáculos ni seguimiento automático de objetos. Sus QuickShots oficiales son Dronie, Helix, Rocket, Circle y Boomerang. Reverse Reveal es un perfil creativo de FarusFly, no un QuickShot nativo de DJI.
+
+La grabación MP4 actual usa una copia de la vista previa de pantalla, no el archivo 4K original de la microSD. Para obtener la máxima calidad, graba también con DJI Fly en la tarjeta del dron.
+
+## Privacidad
+
+El análisis de imagen existente se ejecuta en el teléfono. El Studio y sus simulaciones no usan GPS real, no transmiten imágenes a un servidor de FarusFly y no controlan el dron.
 
 ## Compilación
 
-El APK debug v0.8.3 se compiló correctamente en GitHub Actions. El paquete excluye la base Fly Safe para reducir su tamaño; DJI puede descargarla al registrar el SDK y requiere Internet en ese momento.
+Requiere Android Studio compatible con Android 16, Android SDK 36, Android Gradle Plugin 8.13, Gradle 8.13, JDK 17 y acceso a repositorios Maven/Gradle. El proyecto no incluye Gradle Wrapper. Configura `DJI_APP_KEY` localmente o mediante el secreto de GitHub Actions; no la guardes en el repositorio. Compila con:
 
-Requiere Android Studio, Android SDK 35, JDK 17 y acceso a repositorios Maven/Gradle. Abrir el proyecto y configurar `DJI_APP_KEY` como propiedad local de Gradle; no guardar ni compartir esa clave en el repositorio. Ejecutar `gradle assembleDebug`. Este paquete no incorpora el wrapper Gradle. La compatibilidad del teléfono, inicialización DJI, video e IA aún requieren pruebas en equipo real.
+```powershell
+gradle :app:assembleDebug -PDJI_APP_KEY="TU_APP_KEY"
+```
 
-## Estado de validación
+## Estado
 
-La compilación pasó en CI y el APK contiene el identificador `cl.farus.farusfly`. La App Key se entrega al proceso de compilación mediante un secreto de GitHub Actions y no se guarda en el repositorio. Falta instalar la app y validar el registro, la cámara y la detección IA con un teléfono, control y Mini 2 reales.
+Código configurado como versión 0.9.0 (versionCode 18). La compilación de esta versión y las pruebas de cámara, rendimiento y conexión con un Mini 2 real deben ejecutarse antes de distribuir el APK.
+
+## Fuentes oficiales
+
+- [FAQ DJI Mini 2](https://www.dji.com/support/product/mini-2)
+- [Introducción oficial a QuickShots](https://support.dji.com/help/content?customId=01700006482&lang=en&re=US&spaceId=17)
+- [Detección de objetos de ML Kit para Android](https://developers.google.com/ml-kit/vision/object-detection/android)
+

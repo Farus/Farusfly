@@ -2,7 +2,7 @@ name: Compilar FarusFly APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'codex/**']
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,10 +18,10 @@ jobs:
         with:
           packages: ''
       - name: Instalar SDK Android
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.13'
       - name: Verificar App Key DJI
         env:
           DJI_APP_KEY: ${{ secrets.DJI_APP_KEY }}
@@ -36,3 +36,4 @@ jobs:
           name: FarusFly-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
