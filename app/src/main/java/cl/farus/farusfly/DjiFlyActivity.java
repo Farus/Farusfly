@@ -7,7 +7,6 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -18,7 +17,6 @@ import android.hardware.usb.UsbManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
-import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
 import android.view.WindowInsets;
@@ -68,9 +66,18 @@ public final class DjiFlyActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-        hideSystemBars();
+        String previousInterruption = null;
+        try {
+            diagnostics = new DjiDiagnostics(this);
+            previousInterruption = diagnostics.previousInterruption();
+            diagnostics.record("inicio de pantalla DJI Fly 0.9.2");
+            createFlightScreen(savedInstanceState, previousInterruption);
+        } catch (Throwable failure) {
+            showStartupFallback(failure);
+        }
+    }
 
+    private void createFlightScreen(Bundle savedInstanceState, String previousInterruption) {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
@@ -90,10 +97,9 @@ public final class DjiFlyActivity extends Activity {
         buildRightControls(root);
         buildBottomBar(root);
         setContentView(root);
+        hideSystemBars();
 
-        diagnostics = new DjiDiagnostics(this);
-        String interruption = diagnostics.previousInterruption();
-        if (interruption != null) setStatus(interruption);
+        if (previousInterruption != null) setStatus("Diagnóstico del inicio anterior: " + previousInterruption);
 
         usbManager = getSystemService(UsbManager.class);
         ContextCompat.registerReceiver(this, usbPermissionReceiver, new IntentFilter(USB_PERMISSION),
@@ -161,6 +167,37 @@ public final class DjiFlyActivity extends Activity {
         shareButton.setOnClickListener(view -> shareVideo());
 
         handleUsbAttachment(getIntent());
+
+    private void showStartupFallback(Throwable failure) {
+        LinearLayout fallback = new LinearLayout(this);
+        fallback.setOrientation(LinearLayout.VERTICAL);
+        fallback.setGravity(Gravity.CENTER);
+        fallback.setPadding(dp(28), dp(24), dp(28), dp(24));
+        fallback.setBackgroundColor(0xFF0C232B);
+
+        TextView title = text("FarusFly no pudo abrir la pantalla de vuelo", 22, WHITE, true);
+        title.setGravity(Gravity.CENTER);
+        fallback.addView(title, spaced(0, 0, 0, dp(14)));
+
+        StackTraceElement[] frames = failure.getStackTrace();
+        String location = frames.length == 0 ? "" : frames[0].getClassName() + "." + frames[0].getMethodName();
+        TextView detail = text("Error: " + failure.getClass().getSimpleName()
+                + (location.isEmpty() ? "" : "\nPunto: " + location)
+                + "\nSe guardó este diagnóstico. Puedes entrar a la pantalla anterior desde aquí.",
+                14, MUTED, false);
+        detail.setGravity(Gravity.CENTER);
+        fallback.addView(detail, spaced(0, 0, 0, dp(18)));
+
+        TextView previousScreen = actionChip("ABRIR PANTALLA ANTERIOR", MINT);
+        previousScreen.setOnClickListener(view -> {
+            startActivity(new Intent(this, MainActivity.class));
+            finish();
+        });
+        fallback.addView(previousScreen, spaced(0, 0, 0, 0));
+
+        setContentView(fallback);
+        try { hideSystemBars(); } catch (RuntimeException ignored) { }
+        if (diagnostics != null) diagnostics.record("pantalla de recuperación: " + failure.getClass().getSimpleName());
     }
 
     private void buildTopBar(FrameLayout root) {
@@ -173,7 +210,7 @@ public final class DjiFlyActivity extends Activity {
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.VERTICAL);
         TextView name = text("FARUSFLY", 13, WHITE, true);
-        TextView model = text("DJI MINI 2  ·  0.9.1", 10, MUTED, false);
+        TextView model = text("DJI MINI 2  ·  0.9.2", 10, MUTED, false);
         brand.addView(name);
         brand.addView(model);
         bar.addView(brand, new LinearLayout.LayoutParams(0, -2, 1.2f));

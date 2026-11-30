@@ -1,8 +1,8 @@
-# FarusFly 0.9.1 — pantalla de vuelo y Studio
+# FarusFly 0.9.2 — pantalla de vuelo con recuperación de inicio y Studio
 
 Aplicación Android Java para DJI Mini 2, paquete `cl.farus.farusfly`, basada en DJI Mobile SDK V4. El Studio organiza perfiles y enseña trayectorias en pantalla; sus controles son simulaciones locales y no envían órdenes de vuelo.
 
-## Pantalla de vuelo 0.9.1
+## Pantalla de vuelo 0.9.2
 
 La pantalla inicial usa orientación horizontal y una distribución inspirada en DJI Fly: video DJI a pantalla completa, estado de conexión y cámara, controles flotantes para vista/alertas, grabación MP4 con micrófono y accesos a Studio y herramientas. Se muestra una mira visual y un panel de GPS/altitud/distancia con guiones cuando la app aún no obtiene esos datos; no se presentan valores simulados como telemetría real.
 
@@ -18,7 +18,7 @@ La pantalla inicial usa orientación horizontal y una distribución inspirada en
 
 ## Qué significa “simulación” en esta versión
 
-FarusFly 0.9.1 no inicia QuickShots, no sigue una bicicleta o motocicleta en vuelo, no reconoce al propietario por cámara y no detecta gestos. El perfil, las rutas, los QuickShots y los gestos se muestran para configurar o practicar. La pantalla informa cuando un modelo o procesador de video aún no está integrado.
+FarusFly 0.9.2 no inicia QuickShots, no sigue una bicicleta o motocicleta en vuelo, no reconoce al propietario por cámara y no detecta gestos. El perfil, las rutas, los QuickShots y los gestos se muestran para configurar o practicar. La pantalla informa cuando un modelo o procesador de video aún no está integrado.
 
 Los cuadros de ML Kit son una alerta visual experimental. No son detección certificada de obstáculos y no controlan el Mini 2. Mantén siempre el control manual y la línea de vista.
 
@@ -44,7 +44,7 @@ gradle :app:assembleDebug -PDJI_APP_KEY="TU_APP_KEY"
 
 ## Estado
 
-Código configurado como versión 0.9.1 (versionCode 19). La compilación de esta versión y las pruebas de cámara, rendimiento y conexión con un Mini 2 real deben ejecutarse antes de distribuir el APK.
+Código configurado como versión 0.9.2 (versionCode 19). La compilación de esta versión y las pruebas de cámara, rendimiento y conexión con un Mini 2 real deben ejecutarse antes de distribuir el APK.
 
 ## Fuentes oficiales
 
