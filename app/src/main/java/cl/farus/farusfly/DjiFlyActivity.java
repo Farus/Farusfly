@@ -167,6 +167,7 @@ public final class DjiFlyActivity extends Activity {
         shareButton.setOnClickListener(view -> shareVideo());
 
         handleUsbAttachment(getIntent());
+    }
 
     private void showStartupFallback(Throwable failure) {
         LinearLayout fallback = new LinearLayout(this);
