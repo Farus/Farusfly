@@ -80,11 +80,13 @@ public class MainActivity extends Activity {
         root.setPadding(30,40,30,40);
         root.setBackgroundColor(Color.rgb(12,35,43));
         scroll.addView(root);
-        label(root,"FarusFly 0.9.0",32,Color.WHITE);
+        label(root,"FarusFly 0.9.3",32,Color.WHITE);
         diagnostics = new DjiDiagnostics(this);
         String interruption = diagnostics.previousInterruption();
         if (interruption != null) label(root, interruption, 14, 0xFFFFCA66);
         label(root,"DJI Mini 2 · IA visual · Audio y video local",15,0xFF8BE0CB);
+        button(root, "Abrir vista horizontal tipo DJI Fly", v ->
+                startActivity(new Intent(this, DjiFlyActivity.class)));
         usbManager = getSystemService(UsbManager.class);
         ContextCompat.registerReceiver(this, usbPermissionReceiver, new IntentFilter(USB_PERMISSION),
                 ContextCompat.RECEIVER_NOT_EXPORTED);
