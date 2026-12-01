@@ -41,6 +41,7 @@ public final class DjiFlyActivity extends Activity {
     private VisualObstacleGuard visualGuard;
     private TextureView preview;
     private ObstacleOverlayView obstacleOverlay;
+    private PortraitCropMaskView cropMaskView;
     private TextView linkBadge, cameraBadge, statusLine, recordStatus;
     private TextView connectButton, cameraButton, aiButton, recordButton, shareButton;
     private boolean djiConnected;
@@ -70,7 +71,7 @@ public final class DjiFlyActivity extends Activity {
         try {
             diagnostics = new DjiDiagnostics(this);
             previousInterruption = diagnostics.previousInterruption();
-            diagnostics.record("inicio de pantalla DJI Fly 0.9.3");
+            diagnostics.record("inicio de pantalla DJI Fly 0.9.4");
             createFlightScreen(savedInstanceState, previousInterruption);
         } catch (Throwable failure) {
             showStartupFallback(failure);
@@ -87,6 +88,9 @@ public final class DjiFlyActivity extends Activity {
         obstacleOverlay = new ObstacleOverlayView(this);
         obstacleOverlay.setVisibility(View.GONE);
         root.addView(obstacleOverlay, new FrameLayout.LayoutParams(-1, -1));
+
+        cropMaskView = new PortraitCropMaskView(this);
+        root.addView(cropMaskView, new FrameLayout.LayoutParams(-1, -1));
 
         ReticleView reticle = new ReticleView(this);
         FrameLayout.LayoutParams reticleParams = new FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER);
@@ -117,7 +121,7 @@ public final class DjiFlyActivity extends Activity {
                     if (isDestroyed()) return;
                     recordStatus.setText(message);
                     boolean recording = clipRecorder.isRecording();
-                    recordButton.setText(recording ? "■  DETENER Y GUARDAR" : "●  GRABAR VIDEO");
+                    recordButton.setText(recording ? "■  DETENER" : "●  GRABAR 9:16");
                     recordButton.setTextColor(recording ? WHITE : 0xFFFF7777);
                     recordButton.setEnabled(!clipRecorder.isFinishing());
                     if (result != null) {
@@ -211,7 +215,7 @@ public final class DjiFlyActivity extends Activity {
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.VERTICAL);
         TextView name = text("FARUSFLY", 13, WHITE, true);
-        TextView model = text("DJI MINI 2  ·  0.9.3", 10, MUTED, false);
+        TextView model = text("DJI MINI 2  ·  0.9.4", 10, MUTED, false);
         brand.addView(name);
         brand.addView(model);
         bar.addView(brand, new LinearLayout.LayoutParams(0, -2, 1.2f));
@@ -261,7 +265,7 @@ public final class DjiFlyActivity extends Activity {
         panel.setPadding(dp(7), dp(8), dp(7), dp(8));
         panel.setBackground(roundRect(0xCC071018, dp(12), 0x334E6873));
 
-        recordButton = text("●  GRABAR VIDEO", 13, 0xFFFF7777, true);
+        recordButton = text("●  GRABAR 9:16", 12, 0xFFFF7777, true);
         recordButton.setGravity(Gravity.CENTER);
         recordButton.setPadding(dp(8), dp(12), dp(8), dp(12));
         recordButton.setBackground(roundRect(0xFF3A2026, dp(10), 0xFFFF7777));
@@ -273,7 +277,7 @@ public final class DjiFlyActivity extends Activity {
         shareButton.setVisibility(View.GONE);
         panel.addView(shareButton, new LinearLayout.LayoutParams(-1, -2));
 
-        recordStatus = text("Video de cámara + micrófono del teléfono", 10, MUTED, false);
+        recordStatus = text("Vertical 9:16 · TikTok / Reels\nRecorte central + micrófono", 10, MUTED, false);
         recordStatus.setGravity(Gravity.CENTER);
         recordStatus.setPadding(dp(3), dp(8), dp(3), dp(2));
         panel.addView(recordStatus, new LinearLayout.LayoutParams(-1, -2));
@@ -294,7 +298,7 @@ public final class DjiFlyActivity extends Activity {
         LinearLayout state = new LinearLayout(this);
         state.setOrientation(LinearLayout.VERTICAL);
         statusLine = text("Conecta el mando por USB para iniciar.", 12, WHITE, true);
-        TextView hint = text("Vista de cámara y grabación local · controles de vuelo no integrados", 10, MUTED, false);
+        TextView hint = text("El recuadro muestra el recorte vertical que se grabará", 10, MUTED, false);
         state.addView(statusLine);
         state.addView(hint);
         bar.addView(state, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -407,7 +411,7 @@ public final class DjiFlyActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, VIDEO_MIC_PERMISSION);
             return;
         }
-        clipRecorder.start();
+        clipRecorder.startPortrait();
     }
 
     private void shareVideo() {
@@ -556,6 +560,42 @@ public final class DjiFlyActivity extends Activity {
     private static final int WHITE = Color.WHITE;
     private static final int MINT = 0xFF73E3C6;
     private static final int MUTED = 0xFFA9BBC3;
+
+    private final class PortraitCropMaskView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        PortraitCropMaskView(Context context) { super(context); setClickable(false); }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float width = getWidth();
+            float height = getHeight();
+            if (width <= 0 || height <= 0) return;
+            float frameWidth = Math.min(width, height * 9f / 16f);
+            float left = (width - frameWidth) / 2f;
+            float right = left + frameWidth;
+
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.BLACK);
+            canvas.drawRect(0, 0, left, height, paint);
+            canvas.drawRect(right, 0, width, height, paint);
+
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(2));
+            paint.setColor(0xCCFFFFFF);
+            canvas.drawRect(left + dp(1), dp(64), right - dp(1), height - dp(64), paint);
+
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xEE071018);
+            canvas.drawRoundRect(left + dp(8), dp(70), right - dp(8), dp(100),
+                    dp(8), dp(8), paint);
+            paint.setColor(WHITE);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(dp(11));
+            paint.setTypeface(android.graphics.Typeface.create(
+                    android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD));
+            canvas.drawText("ENCUADRE VERTICAL 9:16", (left + right) / 2f, dp(89), paint);
+        }
+    }
 
     private final class ReticleView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);

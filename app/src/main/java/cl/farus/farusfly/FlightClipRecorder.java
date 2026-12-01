@@ -38,6 +38,9 @@ final class FlightClipRecorder {
 
     private static final int WIDTH = 1280;
     private static final int HEIGHT = 720;
+    private static final int PORTRAIT_WIDTH = 720;
+    private static final int PORTRAIT_HEIGHT = 1280;
+    private static final int MAX_CAPTURE_DIMENSION = 1920;
     private static final long FRAME_INTERVAL_MS = 83;
     private final Context context;
     private final TextureView preview;
@@ -50,6 +53,9 @@ final class FlightClipRecorder {
     private final Runnable captureTask = this::captureFrame;
     private State state = State.IDLE;
     private boolean closed;
+    private boolean portraitMode;
+    private int outputWidth = WIDTH;
+    private int outputHeight = HEIGHT;
     private long startedAt;
     private long lastShownSecond = -1;
 
@@ -72,8 +78,15 @@ final class FlightClipRecorder {
     boolean isRecording() { return state == State.RECORDING; }
     boolean isFinishing() { return state == State.STARTING || state == State.FINISHING; }
 
-    void start() {
+    void start() { start(false); }
+
+    void startPortrait() { start(true); }
+
+    private void start(boolean portrait) {
         if (closed || isBusy() || !hasRecentFrame.getAsBoolean()) return;
+        portraitMode = portrait;
+        outputWidth = portrait ? PORTRAIT_WIDTH : WIDTH;
+        outputHeight = portrait ? PORTRAIT_HEIGHT : HEIGHT;
         state = State.STARTING;
         listener.onStatus("Preparando grabación…", null);
         encoder.post(this::prepare);
@@ -88,7 +101,7 @@ final class FlightClipRecorder {
             recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE);
             recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
             recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
-            recorder.setVideoSize(WIDTH, HEIGHT);
+            recorder.setVideoSize(outputWidth, outputHeight);
             recorder.setVideoFrameRate(12);
             recorder.setVideoEncodingBitRate(3_000_000);
             recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
@@ -130,9 +143,15 @@ final class FlightClipRecorder {
         try {
             int previewWidth = preview.getWidth();
             int previewHeight = preview.getHeight();
-            float ratio = Math.min(1f, Math.min(WIDTH / (float) previewWidth, HEIGHT / (float) previewHeight));
-            frame = preview.getBitmap(Math.max(1, Math.round(previewWidth * ratio)),
-                    Math.max(1, Math.round(previewHeight * ratio)));
+            if (portraitMode) {
+                float ratio = Math.min(1f, MAX_CAPTURE_DIMENSION / (float) Math.max(previewWidth, previewHeight));
+                frame = preview.getBitmap(Math.max(1, Math.round(previewWidth * ratio)),
+                        Math.max(1, Math.round(previewHeight * ratio)));
+            } else {
+                float ratio = Math.min(1f, Math.min(WIDTH / (float) previewWidth, HEIGHT / (float) previewHeight));
+                frame = preview.getBitmap(Math.max(1, Math.round(previewWidth * ratio)),
+                        Math.max(1, Math.round(previewHeight * ratio)));
+            }
         } catch (RuntimeException failure) {
             finish("Se interrumpió la lectura de imagen. ");
             return;
@@ -149,13 +168,25 @@ final class FlightClipRecorder {
             Canvas canvas = surface.lockHardwareCanvas();
             try {
                 canvas.drawColor(Color.BLACK);
-                float scale = Math.min(canvas.getWidth() / (float) frame.getWidth(),
-                        canvas.getHeight() / (float) frame.getHeight());
-                int width = Math.round(frame.getWidth() * scale);
-                int height = Math.round(frame.getHeight() * scale);
-                int left = (canvas.getWidth() - width) / 2;
-                int top = (canvas.getHeight() - height) / 2;
-                canvas.drawBitmap(frame, null, new Rect(left, top, left + width, top + height), imagePaint);
+                if (portraitMode) {
+                    int cropWidth = Math.min(frame.getWidth(),
+                            Math.round(frame.getHeight() * PORTRAIT_WIDTH / (float) PORTRAIT_HEIGHT));
+                    int cropHeight = Math.min(frame.getHeight(),
+                            Math.round(frame.getWidth() * PORTRAIT_HEIGHT / (float) PORTRAIT_WIDTH));
+                    int left = Math.max(0, (frame.getWidth() - cropWidth) / 2);
+                    int top = Math.max(0, (frame.getHeight() - cropHeight) / 2);
+                    Rect source = new Rect(left, top, left + cropWidth, top + cropHeight);
+                    Rect destination = new Rect(0, 0, canvas.getWidth(), canvas.getHeight());
+                    canvas.drawBitmap(frame, source, destination, imagePaint);
+                } else {
+                    float scale = Math.min(canvas.getWidth() / (float) frame.getWidth(),
+                            canvas.getHeight() / (float) frame.getHeight());
+                    int width = Math.round(frame.getWidth() * scale);
+                    int height = Math.round(frame.getHeight() * scale);
+                    int left = (canvas.getWidth() - width) / 2;
+                    int top = (canvas.getHeight() - height) / 2;
+                    canvas.drawBitmap(frame, null, new Rect(left, top, left + width, top + height), imagePaint);
+                }
             } finally {
                 surface.unlockCanvasAndPost(canvas);
             }
