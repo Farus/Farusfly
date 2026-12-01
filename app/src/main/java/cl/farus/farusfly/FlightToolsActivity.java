@@ -29,6 +29,7 @@ import org.xmlpull.v1.XmlPullParserFactory;
 import java.util.function.Consumer;
 
 import dji.common.camera.SettingsDefinitions;
+import dji.common.camera.ResolutionAndFrameRate;
 import dji.common.error.DJIError;
 import dji.common.flightcontroller.FlightControllerState;
 import dji.common.util.CommonCallbacks;
@@ -462,7 +463,7 @@ public final class FlightToolsActivity extends Activity {
         try {
             camera.setMode(SettingsDefinitions.CameraMode.RECORD_VIDEO, modeError -> {
                 if (modeError != null) { showResult("Cambiar a modo de video", modeError); return; }
-                camera.setVideoResolutionAndFrameRate(resolution, frameRate,
+                camera.setVideoResolutionAndFrameRate(new ResolutionAndFrameRate(resolution, frameRate),
                         error -> showResult(fourK ? "Configurar video 4K/30" : "Configurar video 1080p/60", error));
             });
         } catch (RuntimeException | LinkageError error) {
