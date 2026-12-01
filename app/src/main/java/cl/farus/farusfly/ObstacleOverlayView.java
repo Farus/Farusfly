@@ -42,7 +42,7 @@ public final class ObstacleOverlayView extends View {
         float width = getWidth();
         float height = getHeight();
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(Math.max(3f, width * 0.006f));
+        paint.setStrokeWidth(Math.max(1f, getResources().getDisplayMetrics().density * 0.45f));
         paint.setColor(alert ? Color.RED : Color.rgb(255, 190, 40));
         drawBox(canvas, ZONE, width, height);
         for (RectF box : boxes) {

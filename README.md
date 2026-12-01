@@ -1,12 +1,15 @@
-# FarusFly 0.9.4 — vista vertical 9:16 y grabación tipo TikTok
+# FarusFly 0.9.5 — video vertical y alertas IA finas
 
 Aplicación Android Java para DJI Mini 2, paquete `cl.farus.farusfly`, basada en DJI Mobile SDK V4. El Studio organiza perfiles y enseña trayectorias en pantalla; sus controles son simulaciones locales y no envían órdenes de vuelo.
 
-## Pantalla de vuelo 0.9.4
+## Pantalla de vuelo 0.9.5
 
 La pantalla horizontal, accesible desde «Abrir vista horizontal tipo DJI Fly», usa orientación landscape y una distribución inspirada en DJI Fly: video DJI a pantalla completa con una ventana central de encuadre 9:16, estado de conexión y cámara, controles flotantes para vista/alertas, botón «Grabar 9:16» y accesos a Studio y herramientas. La grabación vertical recorta el centro de la vista previa y guarda un MP4 720×1280 a 12 fps con micrófono. Se muestra una mira visual y un panel de GPS/altitud/distancia con guiones cuando la app aún no obtiene esos datos; no se presentan valores simulados como telemetría real.
 
 ## Funciones
+
+- Visor 9:16 central para redes sociales y botón de grabación vertical 720×1280 a 12 fps, con recorte central y micrófono del teléfono.
+- Líneas de encuadre y cuadros de alerta de IA con grosor fino para dejar más visible la cámara.
 
 - Vista previa de la cámara DJI y grabación MP4 con el micrófono del teléfono. La grabación horizontal de la pantalla anterior se guarda a 1280×720 y 12 fps; el botón 9:16 de la pantalla DJI Fly genera 720×1280 recortando el centro de la vista previa.
 - Alertas visuales locales con Google ML Kit Object Detection. La IA muestra objetos y una zona virtual; no mide distancia ni evita obstáculos.
@@ -18,7 +21,7 @@ La pantalla horizontal, accesible desde «Abrir vista horizontal tipo DJI Fly»,
 
 ## Qué significa “simulación” en esta versión
 
-FarusFly 0.9.4 no inicia QuickShots, no sigue una bicicleta o motocicleta en vuelo, no reconoce al propietario por cámara y no detecta gestos. El perfil, las rutas, los QuickShots y los gestos se muestran para configurar o practicar. La pantalla informa cuando un modelo o procesador de video aún no está integrado.
+FarusFly 0.9.5 no inicia QuickShots, no sigue una bicicleta o motocicleta en vuelo, no reconoce al propietario por cámara y no detecta gestos. El perfil, las rutas, los QuickShots y los gestos se muestran para configurar o practicar. La pantalla informa cuando un modelo o procesador de video aún no está integrado.
 
 Los cuadros de ML Kit son una alerta visual experimental. No son detección certificada de obstáculos y no controlan el Mini 2. Mantén siempre el control manual y la línea de vista.
 
@@ -44,7 +47,7 @@ gradle :app:assembleDebug -PDJI_APP_KEY="TU_APP_KEY"
 
 ## Estado
 
-Código configurado como versión 0.9.4 (versionCode 19). La compilación de esta versión y las pruebas de cámara, rendimiento y conexión con un Mini 2 real deben ejecutarse antes de distribuir el APK.
+Código configurado como versión 0.9.5 (versionCode 19). La compilación de esta versión y las pruebas de cámara, rendimiento y conexión con un Mini 2 real deben ejecutarse antes de distribuir el APK.
 
 ## Fuentes oficiales
 

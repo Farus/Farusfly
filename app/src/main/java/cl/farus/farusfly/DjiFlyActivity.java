@@ -71,7 +71,7 @@ public final class DjiFlyActivity extends Activity {
         try {
             diagnostics = new DjiDiagnostics(this);
             previousInterruption = diagnostics.previousInterruption();
-            diagnostics.record("inicio de pantalla DJI Fly 0.9.4");
+            diagnostics.record("inicio de pantalla DJI Fly 0.9.5");
             createFlightScreen(savedInstanceState, previousInterruption);
         } catch (Throwable failure) {
             showStartupFallback(failure);
@@ -215,7 +215,7 @@ public final class DjiFlyActivity extends Activity {
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.VERTICAL);
         TextView name = text("FARUSFLY", 13, WHITE, true);
-        TextView model = text("DJI MINI 2  ·  0.9.4", 10, MUTED, false);
+        TextView model = text("DJI MINI 2  ·  0.9.5", 10, MUTED, false);
         brand.addView(name);
         brand.addView(model);
         bar.addView(brand, new LinearLayout.LayoutParams(0, -2, 1.2f));
