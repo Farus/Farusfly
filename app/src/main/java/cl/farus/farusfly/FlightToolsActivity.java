@@ -1,6 +1,8 @@
 package cl.farus.farusfly;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.os.Handler;
@@ -13,19 +15,28 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.view.View;
 import android.graphics.drawable.GradientDrawable;
 import java.util.Locale;
+import java.util.ArrayList;
+import java.util.List;
+import java.io.InputStream;
+import org.xmlpull.v1.XmlPullParser;
+import org.xmlpull.v1.XmlPullParserFactory;
 import java.util.function.Consumer;
 
-import dji.common.camera.DJICameraSettingsDef;
+import dji.common.camera.SettingsDefinitions;
 import dji.common.error.DJIError;
-import dji.common.flightcontroller.DJIFlightControllerCurrentState;
-import dji.common.util.DJICommonCallbacks;
+import dji.common.flightcontroller.FlightControllerState;
+import dji.common.util.CommonCallbacks;
 import dji.sdk.base.BaseProduct;
-import dji.sdk.camera.DJICamera;
-import dji.sdk.flightcontroller.DJICompass;
-import dji.sdk.flightcontroller.DJIFlightController;
-import dji.sdk.flightcontroller.DJIFlightLimitation;
+import dji.sdk.camera.Camera;
+import dji.sdk.flightcontroller.Compass;
+import dji.sdk.flightcontroller.FlightController;
+
 import dji.sdk.products.Aircraft;
 import dji.sdk.sdkmanager.DJISDKManager;
 
@@ -55,6 +66,12 @@ public final class FlightToolsActivity extends Activity {
     private Button sdRecordButton;
     private boolean sdRecording;
     private boolean commandPending;
+    private FlightController activeController;
+    private volatile FlightControllerState latestState;
+    private TextView routeSummary;
+    private RoutePreviewView routePreview;
+    private final List<RoutePoint> routePoints = new ArrayList<>();
+    private static final int REQUEST_GPX = 740;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -131,6 +148,20 @@ public final class FlightToolsActivity extends Activity {
         cameraCard.addView(sdRecordButton);
         root.addView(cameraCard, spaced(0, 0, 0, dp(12)));
 
+        LinearLayout routeCard = card();
+        routeCard.addView(text("RUTA GPS · ARCHIVO GPX", 13, MINT, true));
+        routeCard.addView(text("Importa una ruta de bici ya grabada y revisa su trazado antes del vuelo.", 12, MUTED, false),
+                spaced(0, dp(6), 0, dp(8)));
+        routeCard.addView(button("IMPORTAR RUTA GPX", this::chooseGpx),
+                spaced(0, 0, 0, dp(8)));
+        routeSummary = text("Sin ruta cargada", 12, TEXT, false);
+        routeCard.addView(routeSummary, spaced(0, 0, 0, dp(8)));
+        routePreview = new RoutePreviewView();
+        routeCard.addView(routePreview, new LinearLayout.LayoutParams(-1, dp(180)));
+        routeCard.addView(text("En el Mini 2, esta vista sirve para revisar la ruta. El SDK V4 no admite misiones Waypoint para este modelo; la ruta no se envía como piloto automático.", 12, MUTED, false),
+                spaced(0, dp(8), 0, 0));
+        root.addView(routeCard, spaced(0, 0, 0, dp(12)));
+
         LinearLayout farusCard = card();
         farusCard.addView(text("TECNOLOGÍA FARUSFLY", 13, MINT, true));
         farusCard.addView(text("IA visual experimental · video vertical 9:16 y micrófono del teléfono · perfiles de seguimiento y Reverse Reveal en Studio · simulador GPS local.", 12, MUTED, false),
@@ -159,6 +190,11 @@ public final class FlightToolsActivity extends Activity {
 
     @Override protected void onPause() {
         handler.removeCallbacks(refreshTask);
+        if (activeController != null) {
+            try { activeController.setStateCallback(null); } catch (RuntimeException ignored) { }
+            activeController = null;
+            latestState = null;
+        }
         super.onPause();
     }
 
@@ -194,24 +230,39 @@ public final class FlightToolsActivity extends Activity {
             return;
         }
         try {
-            DJIFlightController controller = aircraft.getFlightController();
+            FlightController controller = aircraft.getFlightController();
             if (controller == null) {
                 connectionText.setText("Controlador de vuelo no disponible.");
                 return;
             }
-            DJIFlightControllerCurrentState state = controller.getCurrentState();
-            if (state == null) return;
+            if (activeController != controller) {
+                if (activeController != null) {
+                    try { activeController.setStateCallback(null); } catch (RuntimeException ignored) { }
+                }
+                activeController = controller;
+                controller.setStateCallback(new FlightControllerState.Callback() {
+                    @Override public void onUpdate(FlightControllerState state) {
+                        latestState = state;
+                    }
+                });
+            }
+            FlightControllerState state = latestState;
+            if (state == null) {
+                connectionText.setText("Conectado: " + String.valueOf(aircraft.getModel()));
+                telemetryText.setText("Esperando telemetría GPS del Mini 2…");
+                return;
+            }
             double altitude = state.getAircraftLocation() == null
                     ? 0.0 : state.getAircraftLocation().getAltitude();
-            DJICompass compass = controller.getCompass();
+            Compass compass = controller.getCompass();
             String heading = compass == null ? "—"
                     : String.format(Locale.getDefault(), "%.0f°", compass.getHeading());
             String compassState = compass == null ? "no disponible"
-                    : String.valueOf(compass.getCalibrationStatus());
+                    : String.valueOf(compass.getCalibrationState());
             connectionText.setText("Conectado: " + String.valueOf(aircraft.getModel()));
             telemetryText.setText(String.format(Locale.getDefault(),
                     "Modo: %s   ·   Altura: %.1f m%nGPS: %s   ·   Brújula: %s%nMotores: %s   ·   Vuelo: %s",
-                    safe(state.getFlightModeString()), altitude, safe(state.getGpsSignalStatus()),
+                    safe(state.getFlightModeString()), altitude, safe(state.getGPSSignalLevel()),
                     compassState + " / " + heading, state.areMotorsOn() ? "encendidos" : "apagados",
                     state.isFlying() ? "sí" : "no"));
         } catch (RuntimeException | LinkageError error) {
@@ -229,7 +280,7 @@ public final class FlightToolsActivity extends Activity {
         }
     }
 
-    private DJIFlightController controller() {
+    private FlightController controller() {
         Aircraft aircraft = connectedAircraft();
         if (aircraft == null) {
             setMessage("No hay Mini 2 conectado. Enlázalo desde la pantalla de cámara.");
@@ -238,9 +289,13 @@ public final class FlightToolsActivity extends Activity {
         return aircraft.getFlightController();
     }
 
-    private boolean onGround(DJIFlightController controller, String operation) {
-        DJIFlightControllerCurrentState state = controller.getCurrentState();
-        if (state != null && (state.isFlying() || state.areMotorsOn())) {
+    private boolean onGround(FlightController controller, String operation) {
+        FlightControllerState state = latestState;
+        if (state == null) {
+            setMessage(operation + " bloqueada: aún no llega la telemetría del controlador.");
+            return false;
+        }
+        if (state.isFlying() || state.areMotorsOn()) {
             setMessage(operation + " bloqueada: los motores están encendidos o el dron está en vuelo.");
             return false;
         }
@@ -248,7 +303,7 @@ public final class FlightToolsActivity extends Activity {
     }
 
     private void confirmCompassCalibration() {
-        DJIFlightController controller = controller();
+        FlightController controller = controller();
         if (controller == null || !onGround(controller, "Calibración de brújula")) return;
         new AlertDialog.Builder(this)
                 .setTitle("Calibrar brújula")
@@ -256,12 +311,12 @@ public final class FlightToolsActivity extends Activity {
                 .setNegativeButton("CANCELAR", null)
                 .setPositiveButton("INICIAR", (dialog, which) -> {
                     try {
-                        DJICompass compass = controller.getCompass();
+                        Compass compass = controller.getCompass();
                         if (compass == null) {
                             setMessage("El SDK no expone la brújula de este producto.");
                             return;
                         }
-                        compass.startCompassCalibration(this::showResult);
+                        compass.startCalibration(error -> showResult("Calibración de brújula", error));
                         setMessage("Solicitud de calibración de brújula enviada al Mini 2.");
                     } catch (RuntimeException | LinkageError error) {
                         setMessage("No se pudo iniciar la calibración: " + safe(error.getMessage()));
@@ -271,7 +326,7 @@ public final class FlightToolsActivity extends Activity {
     }
 
     private void confirmImuCalibration() {
-        DJIFlightController controller = controller();
+        FlightController controller = controller();
         if (controller == null || !onGround(controller, "Calibración IMU")) return;
         new AlertDialog.Builder(this)
                 .setTitle("Calibrar IMU")
@@ -279,7 +334,7 @@ public final class FlightToolsActivity extends Activity {
                 .setNegativeButton("CANCELAR", null)
                 .setPositiveButton("INICIAR", (dialog, which) -> {
                     try {
-                        controller.startIMUCalibration(this::showResult);
+                        controller.startIMUCalibration(error -> showResult("Calibración IMU", error));
                         setMessage("Solicitud de calibración IMU enviada. Mantén el Mini 2 inmóvil hasta que termine.");
                     } catch (RuntimeException | LinkageError error) {
                         setMessage("No se pudo iniciar la calibración IMU: " + safe(error.getMessage()));
@@ -289,26 +344,25 @@ public final class FlightToolsActivity extends Activity {
     }
 
     private void editRthAltitude() {
-        DJIFlightController controller = controller();
+        FlightController controller = controller();
         if (controller == null) return;
-        controller.getGoHomeAltitude(new DJICommonCallbacks.DJICompletionCallbackWith<Float>() {
-            @Override public void onSuccess(Float value) {
+        controller.getGoHomeHeightInMeters(new CommonCallbacks.CompletionCallbackWith<Integer>() {
+            @Override public void onSuccess(Integer value) {
                 runOnUiThread(() -> editNumber("Altura de regreso RTH (m)", value, 20, 500,
-                        "m", next -> controller.setGoHomeAltitude(next, error -> showResult("Altura RTH", error))));
+                        "m", next -> controller.setGoHomeHeightInMeters(Math.round(next),
+                                error -> showResult("Altura RTH", error))));
             }
             @Override public void onFailure(DJIError error) { showResult("Leer altura RTH", error); }
         });
     }
 
     private void editMaxHeight() {
-        DJIFlightController controller = controller();
+        FlightController controller = controller();
         if (controller == null) return;
-        DJIFlightLimitation limitation = controller.getFlightLimitation();
-        if (limitation == null) { setMessage("El firmware no expone límites de vuelo."); return; }
-        limitation.getMaxFlightHeight(new DJICommonCallbacks.DJICompletionCallbackWith<Float>() {
-            @Override public void onSuccess(Float value) {
+        controller.getMaxFlightHeight(new CommonCallbacks.CompletionCallbackWith<Integer>() {
+            @Override public void onSuccess(Integer value) {
                 runOnUiThread(() -> editNumber("Límite de altura (m)", value, 20, 500,
-                        "m", next -> limitation.setMaxFlightHeight(next,
+                        "m", next -> controller.setMaxFlightHeight(Math.round(next),
                                 error -> showResult("Límite de altura", error))));
             }
             @Override public void onFailure(DJIError error) { showResult("Leer límite de altura", error); }
@@ -316,14 +370,12 @@ public final class FlightToolsActivity extends Activity {
     }
 
     private void editMaxRadius() {
-        DJIFlightController controller = controller();
+        FlightController controller = controller();
         if (controller == null) return;
-        DJIFlightLimitation limitation = controller.getFlightLimitation();
-        if (limitation == null) { setMessage("El firmware no expone límites de vuelo."); return; }
-        limitation.getMaxFlightRadius(new DJICommonCallbacks.DJICompletionCallbackWith<Float>() {
-            @Override public void onSuccess(Float value) {
+        controller.getMaxFlightRadius(new CommonCallbacks.CompletionCallbackWith<Integer>() {
+            @Override public void onSuccess(Integer value) {
                 runOnUiThread(() -> editNumber("Límite de distancia desde Home (m)", value, 15, 8000,
-                        "m", next -> limitation.setMaxFlightRadius(next,
+                        "m", next -> controller.setMaxFlightRadius(Math.round(next),
                                 error -> showResult("Límite de distancia", error))));
             }
             @Override public void onFailure(DJIError error) { showResult("Leer límite de distancia", error); }
@@ -331,12 +383,10 @@ public final class FlightToolsActivity extends Activity {
     }
 
     private void setRadiusLimit(boolean enabled) {
-        DJIFlightController controller = controller();
+        FlightController controller = controller();
         if (controller == null) return;
-        DJIFlightLimitation limitation = controller.getFlightLimitation();
-        if (limitation == null) { setMessage("El firmware no expone el límite de distancia."); return; }
         if (enabled) {
-            limitation.setMaxFlightRadiusLimitationEnabled(true,
+            controller.setMaxFlightRadiusLimitationEnabled(true,
                     error -> showResult("Activar límite de distancia", error));
         } else {
             confirmDisableRadiusLimit();
@@ -349,18 +399,15 @@ public final class FlightToolsActivity extends Activity {
                 .setMessage("El dron podrá alejarse hasta otros límites de firmware o de zona. Mantén la línea visual y confirma que esta configuración es apropiada.")
                 .setNegativeButton("CANCELAR", null)
                 .setPositiveButton("DESACTIVAR", (dialog, which) -> {
-                    DJIFlightController controller = controller();
-                    if (controller == null) return;
-                    DJIFlightLimitation limitation = controller.getFlightLimitation();
-                    if (limitation == null) { setMessage("El firmware no expone este ajuste."); return; }
-                    limitation.setMaxFlightRadiusLimitationEnabled(false,
+                    FlightController controller = controller();
+                    if (controller != null) controller.setMaxFlightRadiusLimitationEnabled(false,
                             error -> showResult("Desactivar límite de distancia", error));
                 })
                 .show();
     }
 
     private void confirmSetHome() {
-        DJIFlightController controller = controller();
+        FlightController controller = controller();
         if (controller == null || !onGround(controller, "Actualizar Home Point")) return;
         new AlertDialog.Builder(this)
                 .setTitle("Actualizar punto de origen")
@@ -375,27 +422,26 @@ public final class FlightToolsActivity extends Activity {
     }
 
     private void confirmGoHome() {
-        DJIFlightController controller = controller();
+        FlightController controller = controller();
         if (controller == null) return;
         new AlertDialog.Builder(this)
                 .setTitle("Regresar al punto de origen")
                 .setMessage("El Mini 2 iniciará RTH hacia el Home Point registrado. Comprueba que el punto sea correcto, que la altura RTH supere los obstáculos y que el área de retorno esté despejada.")
                 .setNegativeButton("CANCELAR", null)
                 .setPositiveButton("INICIAR RTH", (dialog, which) ->
-                        controller.goHome(error -> showResult("Regreso RTH", error)))
+                        controller.startGoHome(error -> showResult("Regreso RTH", error)))
                 .show();
     }
 
     private void takePhoto() {
         Aircraft aircraft = connectedAircraft();
         if (aircraft == null) { setMessage("Conecta el Mini 2 para tomar una foto."); return; }
-        DJICamera camera = aircraft.getCamera();
+        Camera camera = aircraft.getCamera();
         if (camera == null) { setMessage("La cámara DJI no está disponible."); return; }
         try {
-            camera.setMode(DJICameraSettingsDef.CameraMode.SHOOT_PHOTO, modeError -> {
+            camera.setMode(SettingsDefinitions.CameraMode.SHOOT_PHOTO, modeError -> {
                 if (modeError != null) { showResult("Cambiar a modo foto", modeError); return; }
-                camera.startShootPhoto(DJICameraSettingsDef.CameraShootPhotoMode.SINGLE,
-                        error -> showResult("Foto en microSD", error));
+                camera.startShootPhoto(error -> showResult("Foto en microSD", error));
             });
         } catch (RuntimeException | LinkageError error) {
             setMessage("No se pudo tomar la foto: " + safe(error.getMessage()));
@@ -405,17 +451,17 @@ public final class FlightToolsActivity extends Activity {
     private void setVideoQuality(boolean fourK) {
         Aircraft aircraft = connectedAircraft();
         if (aircraft == null) { setMessage("Conecta el Mini 2 para configurar la cámara."); return; }
-        DJICamera camera = aircraft.getCamera();
+        Camera camera = aircraft.getCamera();
         if (camera == null) { setMessage("La cámara DJI no está disponible."); return; }
-        DJICameraSettingsDef.CameraVideoResolution resolution = fourK
-                ? DJICameraSettingsDef.CameraVideoResolution.Resolution_3840x2160
-                : DJICameraSettingsDef.CameraVideoResolution.Resolution_1920x1080;
-        DJICameraSettingsDef.CameraVideoFrameRate frameRate = fourK
-                ? DJICameraSettingsDef.CameraVideoFrameRate.FrameRate_30FPS
-                : DJICameraSettingsDef.CameraVideoFrameRate.FrameRate_60FPS;
+        SettingsDefinitions.VideoResolution resolution = fourK
+                ? SettingsDefinitions.VideoResolution.RESOLUTION_3840x2160
+                : SettingsDefinitions.VideoResolution.RESOLUTION_1920x1080;
+        SettingsDefinitions.VideoFrameRate frameRate = fourK
+                ? SettingsDefinitions.VideoFrameRate.FRAME_RATE_30_FPS
+                : SettingsDefinitions.VideoFrameRate.FRAME_RATE_60_FPS;
         try {
-            camera.setMode(DJICameraSettingsDef.CameraMode.RECORD_VIDEO, modeError -> {
-                if (modeError != null) { showResult("Cambiar modo de video", modeError); return; }
+            camera.setMode(SettingsDefinitions.CameraMode.RECORD_VIDEO, modeError -> {
+                if (modeError != null) { showResult("Cambiar a modo de video", modeError); return; }
                 camera.setVideoResolutionAndFrameRate(resolution, frameRate,
                         error -> showResult(fourK ? "Configurar video 4K/30" : "Configurar video 1080p/60", error));
             });
@@ -428,7 +474,7 @@ public final class FlightToolsActivity extends Activity {
         if (commandPending) return;
         Aircraft aircraft = connectedAircraft();
         if (aircraft == null) { setMessage("Conecta el Mini 2 para grabar en la microSD."); return; }
-        DJICamera camera = aircraft.getCamera();
+        Camera camera = aircraft.getCamera();
         if (camera == null) { setMessage("La cámara DJI no está disponible."); return; }
         commandPending = true;
         if (sdRecording) {
@@ -443,7 +489,7 @@ public final class FlightToolsActivity extends Activity {
             }));
             return;
         }
-        camera.setMode(DJICameraSettingsDef.CameraMode.RECORD_VIDEO, modeError -> {
+        camera.setMode(SettingsDefinitions.CameraMode.RECORD_VIDEO, modeError -> {
             if (modeError != null) {
                 runOnUiThread(() -> { commandPending = false; showResult("Cambiar modo de video", modeError); });
                 return;
@@ -467,7 +513,7 @@ public final class FlightToolsActivity extends Activity {
             if (leavePage) finish();
             return;
         }
-        DJICamera camera = aircraft.getCamera();
+        Camera camera = aircraft.getCamera();
         if (camera == null) {
             sdRecording = false;
             if (leavePage) finish();
@@ -486,6 +532,124 @@ public final class FlightToolsActivity extends Activity {
                 showResult("Detener video DJI", error);
             }
         }));
+    }
+
+    private void chooseGpx() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+                "application/gpx+xml", "application/xml", "text/xml", "application/octet-stream"
+        });
+        startActivityForResult(intent, REQUEST_GPX);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_GPX || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        try {
+            List<RoutePoint> parsed = parseGpx(uri);
+            if (parsed.size() < 2) throw new IllegalArgumentException("El GPX debe contener al menos dos puntos de ruta.");
+            routePoints.clear();
+            routePoints.addAll(parsed);
+            double km = routeDistanceKm(parsed);
+            routeSummary.setText(String.format(Locale.getDefault(),
+                    "%s%n%d puntos GPS · %.2f km",
+                    safe(getContentResolver().getType(uri)), parsed.size(), km));
+            routePreview.invalidate();
+            setMessage("Ruta GPX cargada para revisión. No se ha enviado ningún comando de vuelo.");
+        } catch (Exception error) {
+            setMessage("No pude leer el GPX: " + safe(error.getMessage()));
+        }
+    }
+
+    private List<RoutePoint> parseGpx(Uri uri) throws Exception {
+        ArrayList<RoutePoint> points = new ArrayList<>();
+        InputStream stream = getContentResolver().openInputStream(uri);
+        if (stream == null) throw new IllegalArgumentException("No se pudo abrir el archivo.");
+        try {
+            XmlPullParser parser = XmlPullParserFactory.newInstance().newPullParser();
+            parser.setInput(stream, "UTF-8");
+            int event = parser.getEventType();
+            while (event != XmlPullParser.END_DOCUMENT && points.size() < 50000) {
+                if (event == XmlPullParser.START_TAG && ("trkpt".equals(parser.getName()) || "rtept".equals(parser.getName()))) {
+                    String latText = parser.getAttributeValue(null, "lat");
+                    String lonText = parser.getAttributeValue(null, "lon");
+                    if (latText != null && lonText != null) {
+                        double lat = Double.parseDouble(latText);
+                        double lon = Double.parseDouble(lonText);
+                        if (lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+                            points.add(new RoutePoint(lat, lon));
+                        }
+                    }
+                }
+                event = parser.next();
+            }
+        } finally {
+            stream.close();
+        }
+        return points;
+    }
+
+    private double routeDistanceKm(List<RoutePoint> points) {
+        double meters = 0;
+        for (int i = 1; i < points.size(); i++) {
+            RoutePoint a = points.get(i - 1), b = points.get(i);
+            double lat1 = Math.toRadians(a.lat), lat2 = Math.toRadians(b.lat);
+            double dLat = lat2 - lat1, dLon = Math.toRadians(b.lon - a.lon);
+            double h = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                    + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            meters += 6371000.0 * 2.0 * Math.atan2(Math.sqrt(h), Math.sqrt(1.0 - h));
+        }
+        return meters / 1000.0;
+    }
+
+    private static final class RoutePoint {
+        final double lat, lon;
+        RoutePoint(double lat, double lon) { this.lat = lat; this.lon = lon; }
+    }
+
+    private final class RoutePreviewView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        RoutePreviewView() { super(FlightToolsActivity.this); setBackground(roundRect(0xFF0A1B20, 0x335F8588)); }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            paint.setColor(0x335F8588); paint.setStrokeWidth(dp(1)); paint.setStyle(Paint.Style.STROKE);
+            for (int i = 1; i < 4; i++) {
+                float x = w * i / 4f, y = h * i / 4f;
+                canvas.drawLine(x, 0, x, h, paint); canvas.drawLine(0, y, w, y, paint);
+            }
+            if (routePoints.size() < 2) {
+                paint.setStyle(Paint.Style.FILL); paint.setTextSize(dp(13)); paint.setColor(MUTED);
+                canvas.drawText("La ruta GPX aparecerá aquí", dp(18), h / 2f, paint);
+                return;
+            }
+            double minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
+            for (RoutePoint p : routePoints) {
+                minLat = Math.min(minLat, p.lat); maxLat = Math.max(maxLat, p.lat);
+                minLon = Math.min(minLon, p.lon); maxLon = Math.max(maxLon, p.lon);
+            }
+            double latSpan = Math.max(0.00001, maxLat - minLat), lonSpan = Math.max(0.00001, maxLon - minLon);
+            float pad = dp(20);
+            Path path = new Path();
+            for (int i = 0; i < routePoints.size(); i++) {
+                RoutePoint p = routePoints.get(i);
+                float x = pad + (float)((p.lon - minLon) / lonSpan) * (w - pad * 2);
+                float y = h - pad - (float)((p.lat - minLat) / latSpan) * (h - pad * 2);
+                if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+            }
+            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(dp(2)); paint.setColor(MINT);
+            canvas.drawPath(path, paint);
+            RoutePoint first = routePoints.get(0), last = routePoints.get(routePoints.size() - 1);
+            float sx = pad + (float)((first.lon - minLon) / lonSpan) * (w - pad * 2);
+            float sy = h - pad - (float)((first.lat - minLat) / latSpan) * (h - pad * 2);
+            float ex = pad + (float)((last.lon - minLon) / lonSpan) * (w - pad * 2);
+            float ey = h - pad - (float)((last.lat - minLat) / latSpan) * (h - pad * 2);
+            paint.setStyle(Paint.Style.FILL); paint.setColor(0xFF69E0A4); canvas.drawCircle(sx, sy, dp(5), paint);
+            paint.setColor(0xFFFF8C82); canvas.drawCircle(ex, ey, dp(5), paint);
+        }
     }
 
     private void editNumber(String title, float current, float min, float max, String unit,

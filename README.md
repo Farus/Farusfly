@@ -12,6 +12,7 @@ Desde «CENTRO» en la pantalla de cámara se puede consultar el estado en vivo 
 - Ajuste de altura de regreso al punto de origen.
 - Actualización del punto de origen desde la posición actual del dron, solo en tierra y después de confirmar.
 - Regreso al punto de origen bajo confirmación explícita.
+- Importación GPX para dibujar la ruta de bicicleta, contar puntos GPS y estimar distancia antes de volar. En el Mini 2 se usa como planificación y revisión: el SDK V4 no admite misiones Waypoint en este modelo, así que FarusFly no ejecuta esa ruta como piloto automático.
 - Captura de fotos a la microSD y ajustes de cámara 4K/30 o 1080p/60 cuando el firmware/cámara los admite.
 - Grabación nativa de video a la microSD. El botón vertical de la pantalla principal continúa creando aparte un MP4 9:16 con audio del teléfono.
 
