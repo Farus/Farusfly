@@ -230,8 +230,8 @@ public final class DjiFlyActivity extends Activity {
         studio.setOnClickListener(view -> startActivity(new Intent(this, FlightStudioActivity.class)));
         bar.addView(studio, spaced(0, 0, dp(6), 0));
 
-        TextView more = actionChip("MÁS", WHITE);
-        more.setOnClickListener(view -> startActivity(new Intent(this, MainActivity.class)));
+        TextView more = actionChip("CENTRO", WHITE);
+        more.setOnClickListener(view -> startActivity(new Intent(this, FlightToolsActivity.class)));
         bar.addView(more);
 
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP);
