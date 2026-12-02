@@ -2,6 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'cl.farus.farusfly'
     compileSdk 36
+    buildFeatures { buildConfig true }
     defaultConfig {
         applicationId 'cl.farus.farusfly'
         minSdk 26

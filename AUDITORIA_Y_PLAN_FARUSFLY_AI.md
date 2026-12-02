@@ -42,7 +42,7 @@ La ruta Waypoint del SDK V4 no está soportada por DJI Mini 2. El [documento de 
 
 ## Selección de tecnología: decisión provisional basada en evidencia
 
-No se selecciona un modelo ganador para Android hasta medirlo con el feed DJI en el Honor. Los benchmarks de escritorio o de conjuntos públicos no prueban latencia, temperatura, autonomía ni precisión a la escala de objetos que ve el Mini 2.
+No se selecciona un modelo ganador para Android hasta medirlo con el feed DJI en el Honor. Los benchmarks de escritorio o de conjuntos públicos no prueban latencia, temperatura, autonomía ni precisión a la escala de objetos que ve el Mini 2. ML Kit advierte que el modo de flujo puede requerir 30 o más cuadros para la primera detección; con el intervalo actual de 400 ms eso implica 12 segundos o más antes de inferencia, según el dispositivo. La detección múltiple también puede bajar el ritmo. La primera prueba del Honor debe medir esta demora.
 
 | Área | Opción para evaluar | Motivo y licencia conocida | Prueba pendiente |
 |---|---|---|---|
