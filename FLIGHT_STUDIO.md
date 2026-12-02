@@ -1,4 +1,6 @@
-# FarusFly Studio — alcance de la versión 0.9.0
+# FarusFly Studio — alcance y límites
+
+La matriz funcional vigente está en [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md). Este archivo describe solo los controles y demostraciones de Studio.
 
 ## Perfil de seguimiento en práctica
 

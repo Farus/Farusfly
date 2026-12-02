@@ -1,33 +1,26 @@
-# FarusFly 0.9.0 — estado de validación
+# FarusFly — validación vigente
 
-## Implementado en el código
+## Evidencia disponible en la rama candidata
 
-- Registro DJI SDK V4 y vista previa en modo de solo lectura.
-- Captura de cuadros y análisis visual local con ML Kit Object Detection.
-- Zona virtual y alertas en pantalla.
-- Grabación local del video de cámara DJI con micrófono del teléfono.
-- La pista de video del MP4 actual proviene de la vista previa a 1280×720 y 12 fps, no de la captura original 4K de la microSD.
-- Perfil de práctica editable para bicicleta/motocicleta.
-- Simulaciones animadas de Reverse Reveal AI y los cinco QuickShots oficiales del Mini 2.
-- Simulador local de posición horizontal y altura relativa.
-- Presets de planificación vertical, cámara lenta y mejora IA, con límites explicados en pantalla.
-- Gestos demostrativos que sólo cambian texto en la aplicación.
+- La candidata 0.9.7 (versionCode 25) centraliza el registro del SDK DJI por proceso y cierra las suscripciones de las pantallas al destruirse.
+- El análisis visual usa ML Kit en modo de flujo y puede mostrar IDs; sigue siendo una advertencia experimental sobre la imagen.
+- El cálculo GPX se ejecuta con distancia geodésica y dispone de pruebas unitarias.
+- Las pruebas del simulador confirman que nunca genera avance real del dron.
+- GitHub Actions ejecuta `testDebugUnitTest` antes de `assembleDebug`. El enlace y el resultado más reciente deben leerse en Actions para esta rama.
 
-## Pendiente de verificación
+## Validación física pendiente
 
-- Compilar la versión 0.9.0 en GitHub Actions con JDK 17, Gradle 8.13, Android SDK 36 y el secreto `DJI_APP_KEY`.
-- Revisar instalación, navegación, cámara, grabación y rendimiento en el teléfono objetivo.
-- Probar el SDK y video del Mini 2 con equipo físico.
-- Probar conversión de video sólo cuando se integre un procesador de exportación.
-- Añadir y validar modelos reales de reconocimiento de propietario, gestos, interpolación de cuadros y mejora de audio antes de anunciar esas funciones.
+- Instalar y abrir en Honor 400 Pro con Android 16; revisar cierres, permisos, navegación y uso prolongado.
+- Probar RC-N1 y Mini 2: registro, reconexión USB, vista DJI, pérdida/restablecimiento de video y grabación con audio.
+- Verificar controles del Centro con aeronave en tierra; no probar modos de vuelo automáticos.
+- Medir latencia, temperatura, memoria y batería de la IA con video real. Las cajas no detectan distancia ni despejan una ruta.
 
-## Restricciones conocidas
+## Límites
 
-DJI declara que Mini 2 no soporta evitación de obstáculos ni seguimiento automático de objetos. La cámara graba 4K/2.7K hasta 30 fps y 1080p hasta 60 fps; no tiene retrato nativo. FarusFly no envía comandos de vuelo y el simulador no utiliza GPS real. ML Kit no es un sistema certificado de seguridad.
+- GPX es vista previa y planificación; WaypointMission V4 no está soportada por DJI Mini 2.
+- No hay ActiveTrack visual ni evitación de obstáculos nativa en Mini 2.
+- Studio, Reverse Reveal, QuickShots de ejemplo, gestos y seguimiento simulado no envían órdenes al dron.
+- La grabación FarusFly es 720×1280 a 12 fps. La captura nativa de cámara se guarda en microSD.
+- Compilar APK no prueba el equipo físico ni equivale a un release comercial firmado.
 
-## Fuentes
-
-- [DJI Mini 2 FAQ](https://www.dji.com/support/product/mini-2)
-- [DJI QuickShots](https://support.dji.com/help/content?customId=01700006482&lang=en&re=US&spaceId=17)
-- [Google ML Kit Object Detection](https://developers.google.com/ml-kit/vision/object-detection/android)
-
+La auditoría completa, selección tecnológica y situación de licencias están en [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md).

@@ -26,6 +26,10 @@ jobs:
         env:
           DJI_APP_KEY: ${{ secrets.DJI_APP_KEY }}
         run: test -n "$DJI_APP_KEY" || { echo "Falta configurar el secreto DJI_APP_KEY en GitHub Actions"; exit 1; }
+      - name: Pruebas unitarias
+        env:
+          DJI_APP_KEY: ${{ secrets.DJI_APP_KEY }}
+        run: gradle :app:testDebugUnitTest --stacktrace -PDJI_APP_KEY="$DJI_APP_KEY"
       - name: Compilar APK
         env:
           DJI_APP_KEY: ${{ secrets.DJI_APP_KEY }}

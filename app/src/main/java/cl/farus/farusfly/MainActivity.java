@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
         root.setPadding(30,40,30,40);
         root.setBackgroundColor(Color.rgb(12,35,43));
         scroll.addView(root);
-        label(root,"FarusFly 0.9.5",32,Color.WHITE);
+        label(root,"FarusFly " + BuildConfig.VERSION_NAME,32,Color.WHITE);
         diagnostics = new DjiDiagnostics(this);
         String interruption = diagnostics.previousInterruption();
         if (interruption != null) label(root, interruption, 14, 0xFFFFCA66);
@@ -356,6 +356,7 @@ public class MainActivity extends Activity {
         if (clipRecorder != null) clipRecorder.close();
         if (visualGuard != null) visualGuard.stop();
         if (djiVideo != null) djiVideo.stop();
+        if (djiConnection != null) djiConnection.close();
         if (recording) stopAudio();
         super.onDestroy();
     }

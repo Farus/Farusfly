@@ -597,11 +597,7 @@ public final class FlightToolsActivity extends Activity {
         double meters = 0;
         for (int i = 1; i < points.size(); i++) {
             RoutePoint a = points.get(i - 1), b = points.get(i);
-            double lat1 = Math.toRadians(a.lat), lat2 = Math.toRadians(b.lat);
-            double dLat = lat2 - lat1, dLon = Math.toRadians(b.lon - a.lon);
-            double h = Math.sin(dLat / 2) * Math.sin(dLat / 2)
-                    + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-            meters += 6371000.0 * 2.0 * Math.atan2(Math.sqrt(h), Math.sqrt(1.0 - h));
+            meters += GeoMath.distanceMeters(a.lat, a.lon, b.lat, b.lon);
         }
         return meters / 1000.0;
     }

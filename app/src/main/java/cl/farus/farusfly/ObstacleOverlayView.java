@@ -9,11 +9,23 @@ import android.view.View;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Draws the central detection zone and the objects reported in the current frame. */
+/** Draws fine virtual-zone and object-tracking annotations over the camera preview. */
 public final class ObstacleOverlayView extends View {
     private static final RectF ZONE = new RectF(0.25f, 0.25f, 0.75f, 0.75f);
+
+    public static final class Detection {
+        public final RectF bounds;
+        public final String tag;
+
+        public Detection(RectF bounds, String tag) {
+            this.bounds = new RectF(bounds);
+            this.tag = tag == null ? "OBJ" : tag;
+        }
+    }
+
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final List<RectF> boxes = new ArrayList<>();
+    private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final List<Detection> detections = new ArrayList<>();
     private boolean active;
     private boolean alert;
 
@@ -21,13 +33,13 @@ public final class ObstacleOverlayView extends View {
         super(context);
     }
 
-    public boolean setResult(List<RectF> detections, boolean enabled) {
-        boxes.clear();
-        boxes.addAll(detections);
+    public boolean setDetections(List<Detection> values, boolean enabled) {
+        detections.clear();
+        detections.addAll(values);
         active = enabled;
         alert = false;
-        for (RectF box : boxes) {
-            if (RectF.intersects(box, ZONE)) {
+        for (Detection detection : detections) {
+            if (RectF.intersects(detection.bounds, ZONE)) {
                 alert = true;
                 break;
             }
@@ -41,13 +53,24 @@ public final class ObstacleOverlayView extends View {
         if (!active) return;
         float width = getWidth();
         float height = getHeight();
+        float density = getResources().getDisplayMetrics().density;
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(Math.max(1f, getResources().getDisplayMetrics().density * 0.45f));
+        paint.setStrokeWidth(Math.max(1f, density * 0.45f));
         paint.setColor(alert ? Color.RED : Color.rgb(255, 190, 40));
         drawBox(canvas, ZONE, width, height);
-        for (RectF box : boxes) {
-            paint.setColor(RectF.intersects(box, ZONE) ? Color.RED : Color.rgb(50, 230, 170));
-            drawBox(canvas, box, width, height);
+        labelPaint.setStyle(Paint.Style.FILL);
+        labelPaint.setTextSize(density * 10f);
+        labelPaint.setStrokeWidth(0f);
+        for (Detection detection : detections) {
+            RectF bounds = detection.bounds;
+            boolean inZone = RectF.intersects(bounds, ZONE);
+            int color = inZone ? Color.RED : Color.rgb(50, 230, 170);
+            paint.setColor(color);
+            drawBox(canvas, bounds, width, height);
+            labelPaint.setColor(color);
+            float x = Math.max(0f, bounds.left * width);
+            float y = Math.max(density * 11f, bounds.top * height - density * 3f);
+            canvas.drawText(detection.tag, x, y, labelPaint);
         }
     }
 

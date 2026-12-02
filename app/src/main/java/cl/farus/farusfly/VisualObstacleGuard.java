@@ -13,14 +13,15 @@ import com.google.mlkit.vision.objects.ObjectDetection;
 import com.google.mlkit.vision.objects.ObjectDetector;
 import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
-/** Analyzes decoded camera frames and displays visual alerts. */
+/** Experimental on-device visual detections; this class never controls aircraft flight. */
 public final class VisualObstacleGuard {
     public interface StatusListener { void onStatus(String message, boolean alert); }
 
-    private static final long FRAME_INTERVAL_MS = 850;
+    private static final long FRAME_INTERVAL_MS = 400;
     private static final int MAX_FRAME_DIMENSION = 640;
     private final TextureView preview;
     private final ObstacleOverlayView overlay;
@@ -43,7 +44,7 @@ public final class VisualObstacleGuard {
         if (detector != null) return;
         try {
             ObjectDetectorOptions options = new ObjectDetectorOptions.Builder()
-                    .setDetectorMode(ObjectDetectorOptions.SINGLE_IMAGE_MODE)
+                    .setDetectorMode(ObjectDetectorOptions.STREAM_MODE)
                     .enableMultipleObjects()
                     .build();
             detector = ObjectDetection.getClient(options);
@@ -52,7 +53,7 @@ public final class VisualObstacleGuard {
             return;
         }
         framesAnalyzed = 0;
-        status.onStatus("IA iniciando…", false);
+        status.onStatus("IA visual iniciando seguimiento de objetos…", false);
         main.post(frameTask);
     }
 
@@ -61,7 +62,7 @@ public final class VisualObstacleGuard {
         ObjectDetector previous = detector;
         detector = null;
         if (previous != null) previous.close();
-        overlay.setResult(java.util.Collections.emptyList(), false);
+        overlay.setDetections(Collections.emptyList(), false);
         status.onStatus("IA detenida.", false);
     }
 
@@ -113,22 +114,26 @@ public final class VisualObstacleGuard {
     }
 
     private void showDetections(List<DetectedObject> objects, int width, int height) {
-        List<RectF> boxes = new ArrayList<>();
+        List<ObstacleOverlayView.Detection> detections = new ArrayList<>();
         for (DetectedObject object : objects) {
             Rect box = object.getBoundingBox();
             RectF normalized = new RectF(box.left / (float) width, box.top / (float) height,
                     box.right / (float) width, box.bottom / (float) height);
-            if (normalized.intersect(0f, 0f, 1f, 1f)) boxes.add(normalized);
+            if (!normalized.intersect(0f, 0f, 1f, 1f)) continue;
+            Integer trackingId = object.getTrackingId();
+            String tag = trackingId == null ? "OBJ" : "ID " + trackingId;
+            detections.add(new ObstacleOverlayView.Detection(normalized, tag));
         }
-        boolean alert = overlay.setResult(boxes, true);
+        boolean alert = overlay.setDetections(detections, true);
         framesAnalyzed++;
-        String result = alert ? "ALERTA: objeto en la zona central."
-                : boxes.isEmpty() ? "Sin objetos detectados." : "Objeto detectado fuera de la zona central.";
+        String result = alert ? "ALERTA VISUAL: objeto detectado en la zona central."
+                : detections.isEmpty() ? "Sin objetos detectados."
+                : "Seguimiento visual activo · objetos: " + detections.size() + ".";
         status.onStatus(result + " Imágenes analizadas: " + framesAnalyzed, alert);
     }
 
     private void clearAndRetry(String message) {
-        overlay.setResult(java.util.Collections.emptyList(), true);
+        overlay.setDetections(Collections.emptyList(), true);
         status.onStatus(message, false);
         main.postDelayed(frameTask, FRAME_INTERVAL_MS);
     }

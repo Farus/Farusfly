@@ -8,8 +8,8 @@ android {
         multiDexEnabled true
         targetSdk 36
         manifestPlaceholders = [DJI_APP_KEY: (project.findProperty('DJI_APP_KEY') ?: 'REPLACE_WITH_DJI_APP_KEY')]
-        versionCode 24
-        versionName '0.9.6'
+        versionCode 25
+        versionName '0.9.7'
     }
     // Match the native packaging used by DJI's Android SDK 4.18 sample.
     packaging {
@@ -58,5 +58,6 @@ dependencies {
     }
     compileOnly 'com.dji:dji-sdk-provided:4.18'
     implementation 'androidx.multidex:multidex:2.0.1'
+    testImplementation 'junit:junit:4.13.2'
 }
 

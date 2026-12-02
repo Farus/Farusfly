@@ -1,4 +1,4 @@
-# FarusFly 0.9.0 — integración y validación pendiente
+# FarusFly — integración y validación
 
 ## Base integrada
 
@@ -28,5 +28,5 @@
 5. Probar cada simulación sin aeronave y confirmar que no aparece ningún flujo de órdenes DJI.
 6. Sólo después, validar imagen y latencia con el dron en un entorno controlado, manteniendo siempre el mando manual.
 
-La compilación 0.9.0 y las comprobaciones en dispositivo aún no están confirmadas.
+La rama candidata 0.9.7 ejecuta pruebas unitarias y compilación mediante GitHub Actions. La prueba con el Honor 400 Pro, el RC-N1 y el Mini 2 sigue pendiente. Ver [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md) para estado y criterios vigentes.
 
