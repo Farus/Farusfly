@@ -28,7 +28,7 @@ Los perfiles y simulaciones no envían órdenes de vuelo. La alerta IA no estima
 
 ## Límites del Mini 2
 
-DJI no admite misiones Waypoint del SDK V4 para Mini 2; por eso GPX se usa para ver y revisar la ruta. El Mini 2 no trae sensores de evitación ni seguimiento visual automático de sujetos. QuickShots propios de DJI no se inician desde FarusFly.
+DJI no admite misiones Waypoint del SDK V4 para Mini 2; por eso GPX se usa para ver y revisar la ruta. DJI indica que el Mini 2 no admite evitación de obstáculos ni seguimiento visual automático de sujetos; su visión inferior sirve para posicionamiento, no para detectar obstáculos por delante o a los lados. QuickShots propios de DJI no se inician desde FarusFly.
 
 La cámara nativa graba horizontal hasta 4K/30. El MP4 9:16 local sale de la vista previa a 720×1280/12 fps; no es un archivo vertical 4K. Para preservar el original, activa la grabación DJI en microSD.
 
