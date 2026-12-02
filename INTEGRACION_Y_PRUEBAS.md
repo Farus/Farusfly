@@ -1,32 +1,28 @@
 # FarusFly — integración y validación
 
-## Base integrada
+## Funciones de la candidata 0.9.8
 
-- DJI Mobile SDK V4, registro de aplicación y vista previa DJI en modo de solo lectura.
-- Alertas visuales en el teléfono con ML Kit Object Detection y una zona virtual.
-- Grabación del flujo DJI con audio del micrófono en MP4, además de grabación de audio independiente.
-- La grabación MP4 de FarusFly usa la vista previa, limitada actualmente a 1280×720 y 12 fps; no sustituye la captura original en microSD.
-- Pantalla Studio con perfil editable de bicicleta/motocicleta (15 m horizontal, 8 m relativa al despegue por defecto), ejemplos de QuickShots, Reverse Reveal AI y simulador local de vuelo.
-- Presets de intención para vertical 9:16, 60 fps e IA de audio/video.
-- Botones de gesto demostrativo para ilustrar el flujo de interacción.
+- DJI Mobile SDK V4, conexión con RC-N1 y vista previa DJI.
+- Alertas visuales experimentales con ML Kit y una zona virtual; no son control de vuelo.
+- Botón superior de un toque para alternar encuadre 9:16 y vista DJI horizontal completa; se conserva al recrear la pantalla.
+- Grabación MP4 con audio del micrófono: 720×1280/12 fps en modo vertical o 1280×720/12 fps en modo horizontal.
+- Studio con perfil de práctica bicicleta/motocicleta (15 m horizontal, 8 m relativa al despegue por defecto), ejemplos de QuickShots, Reverse Reveal y simulador local.
 
-## Límites funcionales actuales
+## Causa del movimiento poco fluido
 
-- Ningún perfil o botón del Studio envía órdenes al Mini 2.
+El archivo FarusFly se codifica a 12 fps (un cuadro cada 83 ms). Para cada cuadro, la app copia la imagen de TextureView, la recorta o escala y la envía al codificador; la IA visual añade trabajo si está activa. Por eso la grabación puede verse menos fluida que la cámara DJI. La máscara 9:16 es solo un overlay y por sí sola no debería ralentizar el video en vivo con grabación e IA apagadas.
+
+## Límites funcionales
+
+- El botón de vista completa devuelve todo el encuadre horizontal; el piloto sigue moviendo el Mini 2 con el control RC-N1. FarusFly no incluye joysticks virtuales ni seguimiento autónomo.
+- GPX es planificación/revisión, no piloto automático; WaypointMission SDK V4 no está disponible en Mini 2.
 - El simulador usa coordenadas virtuales y no GPS del teléfono.
-- Las vistas de QuickShots y gestos son demostraciones gráficas, no detección en vivo.
-- No se incluye reconocimiento biométrico del propietario, reconocimiento de manos, interpolación IA de cuadros, exportación vertical 4K ni reducción IA de ruido.
-- La cámara Mini 2 graba 4K y 2.7K hasta 30 fps, o 1080p hasta 60 fps. DJI especifica que no tiene seguimiento automático de objetos ni evitación de obstáculos.
-- ML Kit entrega cuadros visuales experimentales; no calcula profundidad ni distancia real.
+- QuickShots de ejemplo, gestos y Reverse Reveal son demostraciones; no ejecutan maniobras ni editan MP4.
+- La cámara DJI guarda el original en microSD. El MP4 de preview no es 4K vertical ni 60 fps reales.
+- DJI indica que Mini 2 no admite seguimiento automático ni evitación de obstáculos. ML Kit no calcula distancia o profundidad fiables.
 
-## Antes de entregar un APK
+## Verificación
 
-1. Compilar `gradle :app:assembleDebug` con Android SDK 36, Gradle 8.13, JDK 17 y `DJI_APP_KEY`.
-2. Instalar y abrir en el teléfono objetivo para revisar navegación y permisos.
-3. Con el Mini 2 inmovilizado y hélices retiradas, comprobar registro DJI y video.
-4. Revisar grabación MP4 con pista de video y micrófono.
-5. Probar cada simulación sin aeronave y confirmar que no aparece ningún flujo de órdenes DJI.
-6. Sólo después, validar imagen y latencia con el dron en un entorno controlado, manteniendo siempre el mando manual.
+GitHub Actions ejecuta las pruebas unitarias y compila el APK. La conexión, latencia de video, grabación y navegación requieren validación física en Honor 400 Pro + RC-N1 + Mini 2. Antes de probar controles del Centro, mantener la aeronave en tierra y seguir los procedimientos DJI; el control de sticks permanece en el RC-N1.
 
-La rama candidata 0.9.7 ejecuta pruebas unitarias y compilación mediante GitHub Actions. La prueba con el Honor 400 Pro, el RC-N1 y el Mini 2 sigue pendiente. Ver [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md) para estado y criterios vigentes.
-
+Ver [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md) para la matriz funcional, selección tecnológica y criterios de liberación.

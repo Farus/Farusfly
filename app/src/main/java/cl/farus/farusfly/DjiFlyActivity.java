@@ -42,8 +42,9 @@ public final class DjiFlyActivity extends Activity {
     private TextureView preview;
     private ObstacleOverlayView obstacleOverlay;
     private PortraitCropMaskView cropMaskView;
-    private TextView linkBadge, cameraBadge, statusLine, recordStatus;
-    private TextView connectButton, cameraButton, aiButton, recordButton, shareButton;
+    private TextView linkBadge, cameraBadge, statusLine, recordStatus, frameHint;
+    private TextView connectButton, cameraButton, aiButton, recordButton, shareButton, frameModeButton;
+    private boolean portraitComposition = true;
     private boolean djiConnected;
     private boolean cameraActive;
     private boolean aiActive;
@@ -79,6 +80,8 @@ public final class DjiFlyActivity extends Activity {
     }
 
     private void createFlightScreen(Bundle savedInstanceState, String previousInterruption) {
+        portraitComposition = savedInstanceState == null
+                || savedInstanceState.getBoolean("farusfly_portrait_composition", true);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
@@ -100,6 +103,7 @@ public final class DjiFlyActivity extends Activity {
         buildLeftControls(root);
         buildRightControls(root);
         buildBottomBar(root);
+        updateFrameModeUi();
         setContentView(root);
         hideSystemBars();
 
@@ -121,9 +125,10 @@ public final class DjiFlyActivity extends Activity {
                     if (isDestroyed()) return;
                     recordStatus.setText(message);
                     boolean recording = clipRecorder.isRecording();
-                    recordButton.setText(recording ? "■  DETENER" : "●  GRABAR 9:16");
+                    recordButton.setText(recording ? "■  DETENER" : recordButtonLabel());
                     recordButton.setTextColor(recording ? WHITE : 0xFFFF7777);
                     recordButton.setEnabled(!clipRecorder.isFinishing());
+                    frameModeButton.setEnabled(!clipRecorder.isBusy());
                     if (result != null) {
                         lastVideo = result;
                         shareButton.setVisibility(View.VISIBLE);
@@ -224,7 +229,11 @@ public final class DjiFlyActivity extends Activity {
         bar.addView(linkBadge, spaced(0, 0, dp(8), 0));
 
         cameraBadge = textPill("◌ CÁMARA EN ESPERA", MUTED);
-        bar.addView(cameraBadge, spaced(0, 0, dp(12), 0));
+        bar.addView(cameraBadge, spaced(0, 0, dp(8), 0));
+
+        frameModeButton = actionChip(portraitComposition ? "VISTA NORMAL" : "VISTA 9:16", MINT);
+        frameModeButton.setOnClickListener(view -> toggleFrameMode());
+        bar.addView(frameModeButton, spaced(0, 0, dp(8), 0));
 
         TextView studio = actionChip("STUDIO", MINT);
         studio.setOnClickListener(view -> startActivity(new Intent(this, FlightStudioActivity.class)));
@@ -298,9 +307,9 @@ public final class DjiFlyActivity extends Activity {
         LinearLayout state = new LinearLayout(this);
         state.setOrientation(LinearLayout.VERTICAL);
         statusLine = text("Conecta el mando por USB para iniciar.", 12, WHITE, true);
-        TextView hint = text("El recuadro muestra el recorte vertical que se grabará", 10, MUTED, false);
+        frameHint = text("", 10, MUTED, false);
         state.addView(statusLine);
-        state.addView(hint);
+        state.addView(frameHint);
         bar.addView(state, new LinearLayout.LayoutParams(0, -2, 1f));
 
         TextView gps = text("GPS / ALTITUD / DISTANCIA: —", 10, MUTED, false);
@@ -312,6 +321,50 @@ public final class DjiFlyActivity extends Activity {
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         params.setMargins(dp(8), 0, dp(8), dp(8));
         root.addView(bar, params);
+    }
+
+    private void toggleFrameMode() {
+        if (clipRecorder != null && clipRecorder.isBusy()) {
+            setStatus("Detén y guarda el video antes de cambiar el encuadre.");
+            return;
+        }
+        portraitComposition = !portraitComposition;
+        updateFrameModeUi();
+        setStatus(portraitComposition
+                ? "Encuadre vertical 9:16. Toca VISTA NORMAL para recuperar toda la imagen DJI."
+                : "Vista horizontal completa. El control RC-N1 sigue pilotando el Mini 2.");
+    }
+
+    private String recordButtonLabel() {
+        return "●  GRABAR " + (portraitComposition ? "9:16" : "16:9");
+    }
+
+    private void updateFrameModeUi() {
+        if (cropMaskView != null) {
+            cropMaskView.setVisibility(portraitComposition ? View.VISIBLE : View.GONE);
+        }
+        if (frameModeButton != null) {
+            frameModeButton.setText(portraitComposition ? "VISTA NORMAL" : "VISTA 9:16");
+            frameModeButton.setEnabled(clipRecorder == null || !clipRecorder.isBusy());
+        }
+        if (recordButton != null && (clipRecorder == null || !clipRecorder.isRecording())) {
+            recordButton.setText(recordButtonLabel());
+        }
+        if (recordStatus != null && (clipRecorder == null || !clipRecorder.isBusy())) {
+            recordStatus.setText(portraitComposition
+                    ? "Vertical 9:16 · TikTok / Reels\nRecorte central + micrófono"
+                    : "Horizontal 16:9 · vuelo\nVista completa + micrófono");
+        }
+        if (frameHint != null) {
+            frameHint.setText(portraitComposition
+                    ? "Toca VISTA NORMAL para ver todo el encuadre"
+                    : "Vista completa; el RC-N1 mantiene el control manual");
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        outState.putBoolean("farusfly_portrait_composition", portraitComposition);
+        super.onSaveInstanceState(outState);
     }
 
     private void connectDji() {
@@ -411,7 +464,8 @@ public final class DjiFlyActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, VIDEO_MIC_PERMISSION);
             return;
         }
-        clipRecorder.startPortrait();
+        if (portraitComposition) clipRecorder.startPortrait();
+        else clipRecorder.start();
     }
 
     private void shareVideo() {

@@ -2,8 +2,8 @@
 
 ## Evidencia disponible en la rama candidata
 
-- La candidata 0.9.7 (versionCode 25) centraliza el registro del SDK DJI por proceso y cierra las suscripciones de las pantallas al destruirse.
-- El análisis visual usa ML Kit en modo de flujo y puede mostrar IDs; sigue siendo una advertencia experimental sobre la imagen.
+- La candidata 0.9.8 (versionCode 26) centraliza el registro del SDK DJI por proceso y cierra las suscripciones de las pantallas al destruirse.
+- El análisis visual usa ML Kit en modo de flujo y puede mostrar IDs; sigue siendo una advertencia experimental sobre la imagen. La vista tiene un botón de un toque para alternar 9:16 y la imagen DJI completa 16:9; cambia también el formato de la grabación.
 - El cálculo GPX se ejecuta con distancia geodésica y dispone de pruebas unitarias.
 - Las pruebas del simulador confirman que nunca genera avance real del dron.
 - GitHub Actions ejecuta `testDebugUnitTest` antes de `assembleDebug`. El enlace y el resultado más reciente deben leerse en Actions para esta rama.
@@ -20,7 +20,7 @@
 - GPX es vista previa y planificación; WaypointMission V4 no está soportada por DJI Mini 2.
 - No hay ActiveTrack visual ni evitación de obstáculos nativa en Mini 2.
 - Studio, Reverse Reveal, QuickShots de ejemplo, gestos y seguimiento simulado no envían órdenes al dron.
-- La grabación FarusFly es 720×1280 a 12 fps. La captura nativa de cámara se guarda en microSD.
+- La grabación FarusFly es 720×1280 a 12 fps en modo 9:16 o 1280×720 a 12 fps en modo horizontal. La captura nativa de cámara se guarda en microSD.
 - Compilar APK no prueba el equipo físico ni equivale a un release comercial firmado.
 
 La auditoría completa, selección tecnológica y situación de licencias están en [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md).
