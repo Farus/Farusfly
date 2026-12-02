@@ -12,7 +12,7 @@ Este documento es la referencia vigente de alcance, estado comprobado, selecció
 - `main` continúa en la versión 0.8.8. No hay una publicación marcada como estable mediante tag o GitHub Release.
 - La rama de trabajo anterior llegó a 0.9.6 y produjo un APK de depuración en GitHub Actions. Esa compilación confirma empaquetado, no funcionamiento con el control ni el dron.
 - Se conservaron una rama de respaldo `codex/farusfly-ai-backup-v0.9.6-20261202` y una rama separada `codex/farusfly-ai-20261202` para esta auditoría.
-- La candidata de esta rama es 0.9.8, `versionCode 26`. El CI de esta revisión compila el APK y ejecuta pruebas unitarias; el resultado se registra en GitHub Actions.
+- La candidata de esta rama es 0.9.9, `versionCode 27`. El CI de esta revisión compila el APK y ejecuta pruebas unitarias; el resultado se registra en GitHub Actions.
 - La clave DJI se inyecta como secreto de CI y no se escribe en este documento ni en el código fuente.
 
 ## Funciones y estado comprobable
@@ -23,7 +23,7 @@ Este documento es la referencia vigente de alcance, estado comprobado, selecció
 | Vista previa DJI | Decodificación de video DJI en la app | Falta comprobar estabilidad, rotación, latencia y reinicios del proceso en el equipo real |
 | Telemetría, calibración, cámara, RTH y ajustes de vuelo | Controles reales del SDK en Centro de Vuelo; el RTH y algunos cambios solicitan confirmación | No se han validado en vuelo; probar en tierra y con hélices retiradas cuando sea posible |
 | IA visual de la vista | ML Kit procesa imágenes, dibuja cajas finas y alerta si una caja cruza una zona central virtual; la candidata cambia a modo streaming y muestra ID de seguimiento cuando el modelo lo entrega | No clasifica de forma fiable bicicleta/persona/vehículo, no da metros ni profundidad y no pilota. Una ausencia de alerta no significa que la ruta esté libre |
-| Grabación 9:16 o 16:9 | MP4 local de la vista previa a 720×1280 o 1280×720 y 12 fps con micrófono del teléfono; botón superior alterna a vista horizontal completa | No es video nativo vertical ni 4K; el video original de mayor calidad se graba en microSD desde cámara DJI |
+| Grabación 9:16 o 16:9 | MP4 nativo DJI en microSD a 4K/30; lista y descarga a Galería del teléfono. MP4 local de vista previa opcional a 720×1280 o 1280×720 y objetivo de hasta 24 fps con micrófono; botón superior alterna a vista horizontal completa | No es video nativo vertical ni 4K; el video original de mayor calidad se graba en microSD desde cámara DJI |
 | GPS y GPX | Importa puntos de ruta, calcula distancia geodésica y dibuja la ruta para revisión | No envía GPX al Mini 2 ni sigue una bicicleta en vivo |
 | Seguimiento de objetivo, QuickShots, Reverse Reveal, gestos y práctica | Hay configuración o simulación gráfica en Studio | No son órdenes de vuelo, reconocimiento real de gestos ni edición de video procesada |
 | Distancia, mapa 3D y memoria 360° | No implementados | Requieren percepción, calibración, posición/actitud sincronizadas y pruebas de error |
@@ -31,12 +31,12 @@ Este documento es la referencia vigente de alcance, estado comprobado, selecció
 
 La ruta Waypoint del SDK V4 no está soportada por DJI Mini 2. El [documento de DJI sobre WaypointMission](https://developer.dji.com/api-reference/android-api/Components/Missions/DJIWaypointMission.html) lo enumera expresamente. La documentación general del SDK presenta FollowMe como misión basada en coordenadas que se actualizan continuamente, pero debe verificarse su disponibilidad para esta combinación concreta, cómo se alimenta el GPS del ciclista y la recuperación segura ante pérdida del enlace antes de considerar cualquier implementación. No equivale a seguimiento visual de una persona. La app conserva el vuelo manual mientras no se pruebe esa ruta de control. DJI especifica que Mini 2 no admite evitación de obstáculos ni seguimiento automático; sí describe un sistema de visión inferior para posicionamiento, que no detecta obstáculos por delante o a los lados. Fuente: [soporte DJI Mini 2](https://www.dji.com/support/product/mini-2).
 
-## Cambios de ingeniería de la candidata 0.9.8
+## Cambios de ingeniería de las candidatas 0.9.8 y 0.9.9
 
 - Un único callback estático administra el registro global DJI; las pantallas se suscriben y se desuscriben con su ciclo de vida. Evita dos llamadas de registro en paralelo desde la pantalla principal y la vista de vuelo.
 - Los rótulos de versión usan `BuildConfig.VERSION_NAME`, evitando que la pantalla anuncie 0.9.5 aunque el APK tenga otra versión. Se añade un botón de un toque que alterna el recorte vertical 9:16 y la imagen horizontal DJI completa; el modo elegido también determina el formato del MP4 y se conserva al recrear la pantalla.
 - La IA visual usa modo de flujo para solicitar IDs de seguimiento y conserva las cajas delgadas. Aumenta el trabajo de inferencia y debe medirse en el Honor; no se presenta como seguimiento del ciclista ni como detector de obstáculos de seguridad.
-- El MP4 local está limitado a 12 fps y copia la vista previa mediante `TextureView.getBitmap` antes de recortar/escalar, lo que puede hacerlo ver menos fluido y añadir carga, sobre todo junto con IA. La máscara 9:16 solo oscurece los lados; no cambia el decodificador DJI.
+- En 0.9.8 el MP4 local se limitaba a 12 fps. La 0.9.9 solicita hasta 24 fps, limita la captura a 1280 px y reutiliza un bitmap para evitar asignar uno nuevo en cada cuadro. Además fija NTSC y añade grabación DJI nativa a 4K/30 en microSD, con acceso a la lista de videos para descargar el original a Galería. El MP4 nativo es horizontal; la guía 9:16 solo afecta la vista del teléfono. La tasa del MP4 local debe medirse en el Honor: el codificador puede variar según luz y carga, y la IA añade trabajo.
 - El cálculo GPX usa una función geodésica reutilizable y pruebas unitarias para distancia, simetría, antípodas y coordenadas inválidas.
 - Pruebas unitarias nuevas confirman que el simulador no produce avance del dron aunque detecte un objetivo. CI ejecuta esas pruebas antes de compilar y subir el APK.
 - Todo lo anterior queda sujeto al resultado del Actions de esta rama; una compilación exitosa sigue sin reemplazar pruebas físicas.

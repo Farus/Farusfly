@@ -40,8 +40,9 @@ final class FlightClipRecorder {
     private static final int HEIGHT = 720;
     private static final int PORTRAIT_WIDTH = 720;
     private static final int PORTRAIT_HEIGHT = 1280;
-    private static final int MAX_CAPTURE_DIMENSION = 1920;
-    private static final long FRAME_INTERVAL_MS = 83;
+    private static final int VIDEO_FRAME_RATE = 24;
+    private static final int MAX_CAPTURE_DIMENSION = 1280;
+    private static final long FRAME_INTERVAL_MS = Math.round(1000f / VIDEO_FRAME_RATE);
     private final Context context;
     private final TextureView preview;
     private final BooleanSupplier hasRecentFrame;
@@ -58,6 +59,10 @@ final class FlightClipRecorder {
     private int outputHeight = HEIGHT;
     private long startedAt;
     private long lastShownSecond = -1;
+    // Reused between sequential frames to avoid allocating a full bitmap for every capture.
+    private Bitmap captureBitmap;
+    private int captureBitmapWidth;
+    private int captureBitmapHeight;
 
     // Accessed only on the encoder thread.
     private MediaRecorder recorder;
@@ -102,8 +107,8 @@ final class FlightClipRecorder {
             recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
             recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
             recorder.setVideoSize(outputWidth, outputHeight);
-            recorder.setVideoFrameRate(12);
-            recorder.setVideoEncodingBitRate(3_000_000);
+            recorder.setVideoFrameRate(VIDEO_FRAME_RATE);
+            recorder.setVideoEncodingBitRate(5_000_000);
             recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
             recorder.setAudioChannels(1);
             recorder.setAudioSamplingRate(44_100);
@@ -136,22 +141,36 @@ final class FlightClipRecorder {
         long seconds = (frameStart - startedAt) / 1000;
         if (seconds != lastShownSecond) {
             lastShownSecond = seconds;
-            listener.onStatus(String.format(Locale.ROOT, "● Grabando %02d:%02d · video y micrófono",
+            listener.onStatus(String.format(Locale.ROOT, "● Grabando %02d:%02d · hasta 24 fps",
                     seconds / 60, seconds % 60), null);
         }
         Bitmap frame;
         try {
             int previewWidth = preview.getWidth();
             int previewHeight = preview.getHeight();
+            if (previewWidth <= 0 || previewHeight <= 0) {
+                finish("La imagen DJI aún no tiene tamaño. ");
+                return;
+            }
+            int captureWidth;
+            int captureHeight;
             if (portraitMode) {
                 float ratio = Math.min(1f, MAX_CAPTURE_DIMENSION / (float) Math.max(previewWidth, previewHeight));
-                frame = preview.getBitmap(Math.max(1, Math.round(previewWidth * ratio)),
-                        Math.max(1, Math.round(previewHeight * ratio)));
+                captureWidth = Math.max(1, Math.round(previewWidth * ratio));
+                captureHeight = Math.max(1, Math.round(previewHeight * ratio));
             } else {
                 float ratio = Math.min(1f, Math.min(WIDTH / (float) previewWidth, HEIGHT / (float) previewHeight));
-                frame = preview.getBitmap(Math.max(1, Math.round(previewWidth * ratio)),
-                        Math.max(1, Math.round(previewHeight * ratio)));
+                captureWidth = Math.max(1, Math.round(previewWidth * ratio));
+                captureHeight = Math.max(1, Math.round(previewHeight * ratio));
             }
+            if (captureBitmap == null || captureBitmap.isRecycled()
+                    || captureBitmapWidth != captureWidth || captureBitmapHeight != captureHeight) {
+                if (captureBitmap != null && !captureBitmap.isRecycled()) captureBitmap.recycle();
+                captureBitmap = Bitmap.createBitmap(captureWidth, captureHeight, Bitmap.Config.ARGB_8888);
+                captureBitmapWidth = captureWidth;
+                captureBitmapHeight = captureHeight;
+            }
+            frame = preview.getBitmap(captureBitmap);
         } catch (RuntimeException failure) {
             finish("Se interrumpió la lectura de imagen. ");
             return;
@@ -195,8 +214,6 @@ final class FlightClipRecorder {
                     Math.max(0, FRAME_INTERVAL_MS - (SystemClock.elapsedRealtime() - frameStart)));
         } catch (RuntimeException failure) {
             main.post(() -> finish("El codificador de video se interrumpió. "));
-        } finally {
-            frame.recycle();
         }
     }
 
@@ -295,6 +312,10 @@ final class FlightClipRecorder {
         main.post(() -> {
             main.removeCallbacks(captureTask);
             state = State.IDLE;
+            if (captureBitmap != null && !captureBitmap.isRecycled()) captureBitmap.recycle();
+            captureBitmap = null;
+            captureBitmapWidth = 0;
+            captureBitmapHeight = 0;
             if (!closed) listener.onStatus(message, uri);
         });
     }

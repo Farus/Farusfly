@@ -2,11 +2,14 @@ package cl.farus.farusfly;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -16,6 +19,12 @@ import android.hardware.usb.UsbAccessory;
 import android.hardware.usb.UsbManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.StatFs;
+import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.TextureView;
 import android.view.View;
@@ -25,6 +34,26 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import dji.common.camera.ResolutionAndFrameRate;
+import dji.common.camera.SettingsDefinitions;
+import dji.common.error.DJIError;
+import dji.common.flightcontroller.FlightControllerState;
+import dji.sdk.camera.Camera;
+import dji.sdk.flightcontroller.FlightController;
+import dji.sdk.media.DownloadListener;
+import dji.sdk.media.MediaFile;
+import dji.sdk.media.MediaManager;
+import dji.sdk.products.Aircraft;
+import dji.sdk.base.BaseProduct;
+import dji.sdk.sdkmanager.DJISDKManager;
 import java.util.Locale;
 
 /** DJI Fly-inspired landscape camera screen. Preview and recording only; no flight commands. */
@@ -32,6 +61,7 @@ public final class DjiFlyActivity extends Activity {
     private static final int DJI_PERMISSION = 201;
     private static final int VIDEO_MIC_PERMISSION = 202;
     private static final String USB_PERMISSION = "cl.farus.farusfly.USB_PERMISSION";
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     private UsbManager usbManager;
     private DjiDiagnostics diagnostics;
@@ -50,6 +80,11 @@ public final class DjiFlyActivity extends Activity {
     private boolean aiActive;
     private boolean usbPermissionPending;
     private Uri lastVideo;
+    private TextView sdRecordButton, sdRecordStatus, mediaDownloadButton;
+    private boolean sdRecording;
+    private boolean cameraCommandPending;
+    private boolean mediaBusy;
+    private volatile int lastMediaDownloadPercent = -1;
 
     private final BroadcastReceiver usbPermissionReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -172,6 +207,8 @@ public final class DjiFlyActivity extends Activity {
         connectButton.setOnClickListener(view -> connectDji());
         cameraButton.setOnClickListener(view -> toggleCamera());
         aiButton.setOnClickListener(view -> toggleAi());
+        sdRecordButton.setOnClickListener(view -> toggleSdRecording());
+        mediaDownloadButton.setOnClickListener(view -> browseSdVideos());
         recordButton.setOnClickListener(view -> toggleVideoRecording());
         shareButton.setOnClickListener(view -> shareVideo());
 
@@ -274,7 +311,24 @@ public final class DjiFlyActivity extends Activity {
         panel.setPadding(dp(7), dp(8), dp(7), dp(8));
         panel.setBackground(roundRect(0xCC071018, dp(12), 0x334E6873));
 
-        recordButton = text("●  GRABAR 9:16", 12, 0xFFFF7777, true);
+        sdRecordButton = text("●  REC 4K/30\nMICROSD", 10, 0xFFFF7777, true);
+        sdRecordButton.setGravity(Gravity.CENTER);
+        sdRecordButton.setPadding(dp(5), dp(10), dp(5), dp(10));
+        sdRecordButton.setBackground(roundRect(0xFF3A2026, dp(10), 0xFFFF7777));
+        panel.addView(sdRecordButton, new LinearLayout.LayoutParams(-1, -2));
+
+        sdRecordStatus = text("4K/30 DJI · horizontal · microSD", 9, MUTED, false);
+        sdRecordStatus.setGravity(Gravity.CENTER);
+        sdRecordStatus.setPadding(dp(3), dp(4), dp(3), dp(4));
+        panel.addView(sdRecordStatus, new LinearLayout.LayoutParams(-1, -2));
+
+        mediaDownloadButton = text("VER / DESCARGAR\nVIDEOS microSD", 9, WHITE, true);
+        mediaDownloadButton.setGravity(Gravity.CENTER);
+        mediaDownloadButton.setPadding(dp(4), dp(8), dp(4), dp(8));
+        mediaDownloadButton.setBackground(roundRect(0xCC1B2A32, dp(9), 0x334E6873));
+        panel.addView(mediaDownloadButton, new LinearLayout.LayoutParams(-1, -2));
+
+        recordButton = text("●  REC LOCAL 9:16", 10, 0xFFFF7777, true);
         recordButton.setGravity(Gravity.CENTER);
         recordButton.setPadding(dp(8), dp(12), dp(8), dp(12));
         recordButton.setBackground(roundRect(0xFF3A2026, dp(10), 0xFFFF7777));
@@ -286,7 +340,7 @@ public final class DjiFlyActivity extends Activity {
         shareButton.setVisibility(View.GONE);
         panel.addView(shareButton, new LinearLayout.LayoutParams(-1, -2));
 
-        recordStatus = text("Vertical 9:16 · TikTok / Reels\nRecorte central + micrófono", 10, MUTED, false);
+        recordStatus = text("MP4 local · hasta 24 fps\nEl 4K/30 se guarda en microSD", 9, MUTED, false);
         recordStatus.setGravity(Gravity.CENTER);
         recordStatus.setPadding(dp(3), dp(8), dp(3), dp(2));
         panel.addView(recordStatus, new LinearLayout.LayoutParams(-1, -2));
@@ -336,7 +390,7 @@ public final class DjiFlyActivity extends Activity {
     }
 
     private String recordButtonLabel() {
-        return "●  GRABAR " + (portraitComposition ? "9:16" : "16:9");
+        return "●  REC LOCAL " + (portraitComposition ? "9:16" : "16:9");
     }
 
     private void updateFrameModeUi() {
@@ -352,8 +406,8 @@ public final class DjiFlyActivity extends Activity {
         }
         if (recordStatus != null && (clipRecorder == null || !clipRecorder.isBusy())) {
             recordStatus.setText(portraitComposition
-                    ? "Vertical 9:16 · TikTok / Reels\nRecorte central + micrófono"
-                    : "Horizontal 16:9 · vuelo\nVista completa + micrófono");
+                    ? "Local 9:16 · hasta 24 fps\nEl 4K/30 se guarda en microSD"
+                    : "Local 16:9 · hasta 24 fps\nEl 4K/30 se guarda en microSD");
         }
         if (frameHint != null) {
             frameHint.setText(portraitComposition
@@ -451,6 +505,10 @@ public final class DjiFlyActivity extends Activity {
     }
 
     private void toggleVideoRecording() {
+        if (sdRecording || cameraCommandPending || mediaBusy) {
+            setStatus("Detén la grabación o transferencia DJI antes de grabar el MP4 local.");
+            return;
+        }
         if (clipRecorder.isRecording()) {
             clipRecorder.stop();
             return;
@@ -466,6 +524,436 @@ public final class DjiFlyActivity extends Activity {
         }
         if (portraitComposition) clipRecorder.startPortrait();
         else clipRecorder.start();
+    }
+
+    private void toggleSdRecording() {
+        if (cameraCommandPending || mediaBusy) return;
+        if (sdRecording) {
+            stopSdRecording();
+            return;
+        }
+        if (clipRecorder != null && clipRecorder.isBusy()) {
+            setStatus("Detén primero la grabación local 9:16.");
+            return;
+        }
+        Aircraft aircraft = connectedAircraft();
+        if (aircraft == null) {
+            setStatus("Conecta el Mini 2 para grabar 4K/30 en la microSD.");
+            return;
+        }
+        Camera camera = aircraft.getCamera();
+        if (camera == null) {
+            setStatus("La cámara DJI no está disponible.");
+            return;
+        }
+        cameraCommandPending = true;
+        updateSdControls();
+        try {
+            camera.setMode(SettingsDefinitions.CameraMode.RECORD_VIDEO, modeError -> {
+                if (modeError != null) {
+                    runOnUiThread(() -> completeSdCommand("Cambiar a modo de video", modeError));
+                    return;
+                }
+                camera.setVideoStandard(SettingsDefinitions.VideoStandard.NTSC, standardError -> {
+                    if (standardError != null) {
+                        runOnUiThread(() -> completeSdCommand("Configurar estándar NTSC para 30 fps", standardError));
+                        return;
+                    }
+                    ResolutionAndFrameRate quality = new ResolutionAndFrameRate(
+                            SettingsDefinitions.VideoResolution.RESOLUTION_3840x2160,
+                            SettingsDefinitions.VideoFrameRate.FRAME_RATE_30_FPS);
+                    camera.setVideoResolutionAndFrameRate(quality, qualityError -> {
+                        if (qualityError != null) {
+                            runOnUiThread(() -> completeSdCommand("Configurar 4K/30", qualityError));
+                            return;
+                        }
+                        camera.startRecordVideo(recordError -> runOnUiThread(() -> {
+                            cameraCommandPending = false;
+                            if (recordError == null) {
+                                sdRecording = true;
+                                sdRecordStatus.setText("Grabando 4K/30 · microSD DJI");
+                                setStatus("Grabación nativa 4K/30 iniciada en la microSD. El encuadre se guarda horizontal.");
+                            }
+                            updateSdControls();
+                            if (recordError != null) showResult("Iniciar grabación 4K/30", recordError);
+                        }));
+                    });
+                });
+            });
+        } catch (RuntimeException | LinkageError failure) {
+            cameraCommandPending = false;
+            updateSdControls();
+            setStatus("No se pudo iniciar 4K/30: " + failure.getClass().getSimpleName());
+        }
+    }
+
+    private void stopSdRecording() {
+        Aircraft aircraft = connectedAircraft();
+        Camera camera = aircraft == null ? null : aircraft.getCamera();
+        if (camera == null) {
+            setStatus("No hay conexión con la cámara DJI para detener la grabación.");
+            return;
+        }
+        cameraCommandPending = true;
+        updateSdControls();
+        try {
+            camera.stopRecordVideo(error -> runOnUiThread(() -> {
+                cameraCommandPending = false;
+                if (error == null) {
+                    sdRecording = false;
+                    sdRecordStatus.setText("Video 4K/30 guardado en la microSD");
+                    setStatus("Grabación 4K/30 detenida. Pulsa VIDEOS microSD para descargarla al teléfono.");
+                } else {
+                    showResult("Detener grabación 4K/30", error);
+                }
+                updateSdControls();
+            }));
+        } catch (RuntimeException | LinkageError failure) {
+            cameraCommandPending = false;
+            updateSdControls();
+            setStatus("No se pudo detener la grabación DJI: " + failure.getClass().getSimpleName());
+        }
+    }
+
+    private void completeSdCommand(String operation, DJIError error) {
+        cameraCommandPending = false;
+        updateSdControls();
+        showResult(operation, error);
+    }
+
+    private void updateSdControls() {
+        if (sdRecordButton != null) {
+            sdRecordButton.setText(cameraCommandPending ? "ESPERANDO\nDJI"
+                    : sdRecording ? "■  DETENER\n4K/30" : "●  REC 4K/30\nMICROSD");
+            sdRecordButton.setEnabled(!cameraCommandPending && !mediaBusy);
+        }
+        if (mediaDownloadButton != null) {
+            mediaDownloadButton.setEnabled(!cameraCommandPending && !mediaBusy && !sdRecording);
+        }
+    }
+
+    private Aircraft connectedAircraft() {
+        try {
+            BaseProduct product = DJISDKManager.getInstance().getProduct();
+            return product instanceof Aircraft && product.isConnected() ? (Aircraft) product : null;
+        } catch (RuntimeException | LinkageError ignored) {
+            return null;
+        }
+    }
+
+    private boolean isGroundedForMedia(Aircraft aircraft) {
+        try {
+            FlightController controller = aircraft.getFlightController();
+            FlightControllerState state = controller == null ? null : controller.getState();
+            if (state == null) {
+                setStatus("Espera la telemetría del dron antes de abrir los videos de la microSD.");
+                return false;
+            }
+            if (state.isFlying() || state.areMotorsOn()) {
+                setStatus("Descarga bloqueada: hazlo con el Mini 2 en tierra y los motores apagados.");
+                return false;
+            }
+            return true;
+        } catch (RuntimeException | LinkageError failure) {
+            setStatus("No se pudo verificar que el Mini 2 esté en tierra.");
+            return false;
+        }
+    }
+
+    private void browseSdVideos() {
+        if (cameraCommandPending || mediaBusy || sdRecording) {
+            setStatus("Detén la grabación antes de abrir los videos de la microSD.");
+            return;
+        }
+        Aircraft aircraft = connectedAircraft();
+        if (aircraft == null) {
+            setStatus("Conecta el Mini 2 para acceder a los videos de la microSD.");
+            return;
+        }
+        if (!isGroundedForMedia(aircraft)) return;
+        Camera camera = aircraft.getCamera();
+        if (camera == null) {
+            setStatus("La cámara DJI no está disponible.");
+            return;
+        }
+        try {
+            if (!camera.isMediaDownloadModeSupported()) {
+                setStatus("El SDK DJI no habilita la descarga de videos para este producto.");
+                return;
+            }
+        } catch (RuntimeException | LinkageError failure) {
+            setStatus("No se pudo consultar el acceso a la microSD: " + failure.getClass().getSimpleName());
+            return;
+        }
+        MediaManager manager;
+        try {
+            manager = camera.getMediaManager();
+        } catch (RuntimeException | LinkageError failure) {
+            setStatus("No se pudo abrir el administrador de la microSD: " + failure.getClass().getSimpleName());
+            return;
+        }
+        if (manager == null) {
+            setStatus("El administrador de archivos DJI no está disponible.");
+            return;
+        }
+        mediaBusy = true;
+        updateSdControls();
+        setStatus("Abriendo videos de la microSD…");
+        try {
+            camera.setMode(SettingsDefinitions.CameraMode.MEDIA_DOWNLOAD, modeError -> {
+                if (modeError != null) {
+                    runOnUiThread(() -> finishMediaSession(camera, manager,
+                            "No se pudo abrir la microSD: " + safeDjiMessage(modeError)));
+                    return;
+                }
+                try {
+                    manager.refreshFileListOfStorageLocation(SettingsDefinitions.StorageLocation.SDCARD, error -> {
+                        if (error != null) {
+                            runOnUiThread(() -> finishMediaSession(camera, manager,
+                                    "No se pudo leer la microSD: " + safeDjiMessage(error)));
+                            return;
+                        }
+                        List<MediaFile> snapshot;
+                        try {
+                            snapshot = manager.getSDCardFileListSnapshot();
+                        } catch (RuntimeException | LinkageError failure) {
+                            runOnUiThread(() -> finishMediaSession(camera, manager,
+                                    "No se pudo listar la microSD: " + failure.getClass().getSimpleName()));
+                            return;
+                        }
+                        runOnUiThread(() -> showSdVideoList(camera, manager, snapshot));
+                    });
+                } catch (RuntimeException | LinkageError failure) {
+                    runOnUiThread(() -> finishMediaSession(camera, manager,
+                            "No se pudo iniciar la lectura de la microSD: " + failure.getClass().getSimpleName()));
+                }
+            });
+        } catch (RuntimeException | LinkageError failure) {
+            finishMediaSession(camera, manager, "Error al abrir videos DJI: "
+                    + failure.getClass().getSimpleName());
+        }
+    }
+
+    private void showSdVideoList(Camera camera, MediaManager manager, List<MediaFile> snapshot) {
+        if (isDestroyed()) {
+            finishMediaSession(camera, manager, "Pantalla cerrada.");
+            return;
+        }
+        ArrayList<MediaFile> videos = new ArrayList<>();
+        if (snapshot != null) {
+            for (MediaFile media : snapshot) {
+                if (media != null && (media.getMediaType() == MediaFile.MediaType.MP4
+                        || media.getMediaType() == MediaFile.MediaType.MOV)) {
+                    videos.add(media);
+                }
+            }
+        }
+        Collections.sort(videos, (left, right) -> Long.compare(right.getTimeCreated(), left.getTimeCreated()));
+        if (videos.isEmpty()) {
+            finishMediaSession(camera, manager, "No hay videos en la microSD del Mini 2.");
+            return;
+        }
+        String[] labels = new String[videos.size()];
+        for (int i = 0; i < videos.size(); i++) {
+            MediaFile media = videos.get(i);
+            labels[i] = String.format(Locale.ROOT, "%s  ·  %.1f MB",
+                    media.getFileName(), media.getFileSize() / (1024f * 1024f));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Videos de la microSD")
+                .setItems(labels, (dialog, which) -> confirmSdVideoDownload(camera, manager, videos.get(which)))
+                .setNegativeButton("CERRAR", (dialog, which) ->
+                        finishMediaSession(camera, manager, "Acceso a microSD cerrado."))
+                .setOnCancelListener(dialog ->
+                        finishMediaSession(camera, manager, "Acceso a microSD cerrado."))
+                .show();
+    }
+
+    private void confirmSdVideoDownload(Camera camera, MediaManager manager, MediaFile media) {
+        long size = Math.max(0, media.getFileSize());
+        String message = media.getFileName() + "\n"
+                + String.format(Locale.ROOT, "%.1f MB · %.0f s", size / (1024f * 1024f),
+                        media.getDurationInSeconds())
+                + "\n\nSe copiará el archivo original a Galería → FarusFly.";
+        new AlertDialog.Builder(this)
+                .setTitle("Descargar video DJI")
+                .setMessage(message)
+                .setNegativeButton("CANCELAR", (dialog, which) ->
+                        finishMediaSession(camera, manager, "Descarga cancelada."))
+                .setPositiveButton("DESCARGAR", (dialog, which) -> downloadSdVideo(camera, manager, media))
+                .setOnCancelListener(dialog ->
+                        finishMediaSession(camera, manager, "Descarga cancelada."))
+                .show();
+    }
+
+    private void downloadSdVideo(Camera camera, MediaManager manager, MediaFile media) {
+        final File directory = new File(getFilesDir(), "dji-media");
+        if (!directory.exists() && !directory.mkdirs()) {
+            finishMediaSession(camera, manager, "No se pudo crear la carpeta temporal para el video.");
+            return;
+        }
+        long fileBytes = Math.max(0, media.getFileSize());
+        try {
+            long required = fileBytes > 0 ? fileBytes * 2 + 32L * 1024 * 1024 : 128L * 1024 * 1024;
+            if (new StatFs(directory.getAbsolutePath()).getAvailableBytes() < required) {
+                finishMediaSession(camera, manager, "Espacio insuficiente: libera almacenamiento para copiar el video 4K.");
+                return;
+            }
+        } catch (RuntimeException ignored) { }
+        lastMediaDownloadPercent = -1;
+        setStatus("Descargando archivo original desde la microSD…");
+        try {
+            media.fetchFileData(directory, null, new DownloadListener<String>() {
+                @Override public void onStart() {
+                    runOnUiThread(() -> recordStatus.setText("Descargando original 4K desde microSD…"));
+                }
+                @Override public void onRateUpdate(long total, long current, long perSecond) {
+                    onProgress(total, current);
+                }
+                @Override public void onProgress(long total, long current) {
+                    if (total <= 0) return;
+                    int percent = (int) Math.min(100, current * 100 / total);
+                    if (percent == lastMediaDownloadPercent) return;
+                    lastMediaDownloadPercent = percent;
+                    runOnUiThread(() -> recordStatus.setText("Descarga microSD: " + percent + "%"));
+                }
+                @Override public void onRealtimeDataUpdate(byte[] data, long position, boolean isLastPack) { }
+                @Override public void onSuccess(String path) {
+                    File downloaded = path == null ? null : new File(path);
+                    if (downloaded == null || !downloaded.isFile()) {
+                        downloaded = new File(directory, media.getFileName());
+                    }
+                    final File completedFile = downloaded;
+                    runOnUiThread(() -> finishMediaSession(camera, manager, ""));
+                    new Thread(() -> {
+                        Uri saved = null;
+                        String failure = null;
+                        boolean galleryCopy = true;
+                        try {
+                            if (!completedFile.isFile()) throw new IOException("No se recibió el archivo descargado.");
+                            saved = saveDjiVideoToGallery(completedFile);
+                            completedFile.delete();
+                        } catch (IOException | RuntimeException error) {
+                            failure = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+                            try {
+                                saved = FileProvider.getUriForFile(DjiFlyActivity.this,
+                                        getPackageName() + ".provider", completedFile);
+                                galleryCopy = false;
+                            } catch (RuntimeException shareError) {
+                                failure += "; " + shareError.getClass().getSimpleName();
+                            }
+                        }
+                        final Uri savedUri = saved;
+                        final String failureMessage = failure;
+                        final boolean savedInGallery = galleryCopy;
+                        runOnUiThread(() -> {
+                            if (savedUri == null) {
+                                setStatus("No se pudo guardar el video en el teléfono: " + failureMessage);
+                                return;
+                            }
+                            sdRecordStatus.setText(savedInGallery
+                                    ? "Video DJI guardado en Galería · original 4K"
+                                    : "Video 4K descargado · disponible desde FarusFly");
+                            setStatus(savedInGallery
+                                    ? "Video original descargado en Galería → FarusFly."
+                                    : "No se copió a Galería; el video original queda disponible desde FarusFly.");
+                            new AlertDialog.Builder(DjiFlyActivity.this)
+                                    .setTitle("Video descargado")
+                                    .setMessage(savedInGallery
+                                            ? "El archivo original quedó en Galería → FarusFly."
+                                            : "El archivo original quedó en FarusFly y puedes reproducirlo o compartirlo.")
+                                    .setNegativeButton("CERRAR", null)
+                                    .setPositiveButton("REPRODUCIR", (dialog, which) -> openDownloadedVideo(savedUri))
+                                    .show();
+                        });
+                    }, "FarusFly-media-copy").start();
+                }
+                @Override public void onFailure(DJIError error) {
+                    runOnUiThread(() -> finishMediaSession(camera, manager,
+                            "Falló la descarga: " + safeDjiMessage(error)));
+                }
+            });
+        } catch (RuntimeException | LinkageError failure) {
+            finishMediaSession(camera, manager, "No se pudo iniciar la descarga: "
+                    + failure.getClass().getSimpleName());
+        }
+    }
+
+    private void finishMediaSession(Camera camera, MediaManager manager, String message) {
+        try { manager.exitMediaDownloading(); } catch (RuntimeException | LinkageError ignored) { }
+        mediaBusy = false;
+        updateSdControls();
+        if (recordStatus != null && (clipRecorder == null || !clipRecorder.isBusy())) {
+            recordStatus.setText(portraitComposition ? "Local 9:16 · hasta 24 fps\nEl 4K/30 DJI está en Galería"
+                    : "Local 16:9 · hasta 24 fps\nEl 4K/30 DJI está en Galería");
+        }
+        if (!message.isEmpty()) setStatus(message);
+        uiHandler.postDelayed(() -> {
+            if (isDestroyed() || camera == null) return;
+            try {
+                camera.setMode(SettingsDefinitions.CameraMode.RECORD_VIDEO, modeError -> {
+                    if (modeError != null) return;
+                    camera.setVideoStandard(SettingsDefinitions.VideoStandard.NTSC, standardError -> {
+                        if (standardError != null) return;
+                        camera.setVideoResolutionAndFrameRate(new ResolutionAndFrameRate(
+                                SettingsDefinitions.VideoResolution.RESOLUTION_3840x2160,
+                                SettingsDefinitions.VideoFrameRate.FRAME_RATE_30_FPS), qualityError -> { });
+                    });
+                });
+            } catch (RuntimeException | LinkageError ignored) { }
+        }, 600);
+    }
+
+    private Uri saveDjiVideoToGallery(File source) throws IOException {
+        if (Build.VERSION.SDK_INT < 29) {
+            return FileProvider.getUriForFile(this, getPackageName() + ".provider", source);
+        }
+        ContentResolver resolver = getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Video.Media.DISPLAY_NAME, "FarusFly_" + source.getName());
+        String lowerName = source.getName().toLowerCase(Locale.ROOT);
+        values.put(MediaStore.Video.Media.MIME_TYPE,
+                lowerName.endsWith(".mov") ? "video/quicktime" : "video/mp4");
+        values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/FarusFly");
+        values.put(MediaStore.Video.Media.IS_PENDING, 1);
+        Uri uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) throw new IOException("Galería no disponible.");
+        boolean published = false;
+        try {
+            try (FileInputStream input = new FileInputStream(source);
+                 OutputStream output = resolver.openOutputStream(uri)) {
+                if (output == null) throw new IOException("No se pudo abrir el destino de Galería.");
+                byte[] buffer = new byte[128 * 1024];
+                for (int count; (count = input.read(buffer)) != -1;) output.write(buffer, 0, count);
+            }
+            values.clear();
+            values.put(MediaStore.Video.Media.IS_PENDING, 0);
+            if (resolver.update(uri, values, null, null) != 1) throw new IOException("No se publicó el video en Galería.");
+            published = true;
+            return uri;
+        } finally {
+            if (!published) resolver.delete(uri, null, null);
+        }
+    }
+
+    private void openDownloadedVideo(Uri uri) {
+        String mimeType = getContentResolver().getType(uri);
+        if (mimeType == null || mimeType.isEmpty()) mimeType = "video/*";
+        Intent intent = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeType)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(intent);
+        } catch (RuntimeException noPlayer) {
+            setStatus("El video está en Galería → FarusFly. No hay reproductor disponible para abrirlo.");
+        }
+    }
+
+    private String safeDjiMessage(DJIError error) {
+        return error == null || error.getDescription() == null ? "error DJI" : error.getDescription();
+    }
+
+    private void showResult(String operation, DJIError error) {
+        setStatus(error == null ? operation + " completado." : operation + ": " + safeDjiMessage(error));
     }
 
     private void shareVideo() {
@@ -606,6 +1094,13 @@ public final class DjiFlyActivity extends Activity {
     @Override protected void onDestroy() {
         try { unregisterReceiver(usbPermissionReceiver); } catch (IllegalArgumentException ignored) { }
         if (clipRecorder != null) clipRecorder.close();
+        if (sdRecording) {
+            Aircraft aircraft = connectedAircraft();
+            Camera camera = aircraft == null ? null : aircraft.getCamera();
+            if (camera != null) {
+                try { camera.stopRecordVideo(error -> { }); } catch (RuntimeException | LinkageError ignored) { }
+            }
+        }
         if (visualGuard != null) visualGuard.stop();
         if (djiVideo != null) djiVideo.stop();
         if (djiConnection != null) djiConnection.close();
