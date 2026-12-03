@@ -50,7 +50,6 @@ import dji.common.flightcontroller.FlightControllerState;
 import dji.sdk.camera.Camera;
 import dji.sdk.flightcontroller.FlightController;
 import dji.sdk.media.DownloadListener;
-import dji.sdk.media.FileListStateListener;
 import dji.sdk.media.MediaFile;
 import dji.sdk.media.MediaManager;
 import dji.sdk.products.Aircraft;
@@ -90,7 +89,7 @@ public final class DjiFlyActivity extends Activity {
     private boolean mediaBusy;
     private boolean mediaRefreshStarted;
     private MediaManager mediaStateManager;
-    private FileListStateListener mediaFileListListener;
+    private MediaManager.FileListStateListener mediaFileListListener;
     private AlertDialog mediaProgressDialog;
     private TextView mediaProgressMessage;
     private Runnable mediaListTimeout;
@@ -822,7 +821,7 @@ public final class DjiFlyActivity extends Activity {
                 showMediaProgress("DJI está sincronizando la microSD. Espera un momento…");
                 clearMediaStateListener();
                 mediaStateManager = manager;
-                mediaFileListListener = new FileListStateListener() {
+                mediaFileListListener = new MediaManager.FileListStateListener() {
                     @Override public void onFileListStateChange(MediaManager.FileListState newState) {
                         if (isSdListBusy(newState)) return;
                         uiHandler.post(() -> {
@@ -921,7 +920,7 @@ public final class DjiFlyActivity extends Activity {
 
     private void clearMediaStateListener() {
         MediaManager manager = mediaStateManager;
-        FileListStateListener listener = mediaFileListListener;
+        MediaManager.FileListStateListener listener = mediaFileListListener;
         mediaStateManager = null;
         mediaFileListListener = null;
         if (manager != null && listener != null) {
