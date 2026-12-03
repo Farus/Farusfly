@@ -32,6 +32,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
@@ -49,6 +50,7 @@ import dji.common.flightcontroller.FlightControllerState;
 import dji.sdk.camera.Camera;
 import dji.sdk.flightcontroller.FlightController;
 import dji.sdk.media.DownloadListener;
+import dji.sdk.media.FileListStateListener;
 import dji.sdk.media.MediaFile;
 import dji.sdk.media.MediaManager;
 import dji.sdk.products.Aircraft;
@@ -86,6 +88,12 @@ public final class DjiFlyActivity extends Activity {
     private boolean sdRecording;
     private boolean cameraCommandPending;
     private boolean mediaBusy;
+    private boolean mediaRefreshStarted;
+    private MediaManager mediaStateManager;
+    private FileListStateListener mediaFileListListener;
+    private AlertDialog mediaProgressDialog;
+    private TextView mediaProgressMessage;
+    private Runnable mediaListTimeout;
     private volatile int lastMediaDownloadPercent = -1;
 
     private final BroadcastReceiver usbPermissionReceiver = new BroadcastReceiver() {
@@ -687,6 +695,8 @@ public final class DjiFlyActivity extends Activity {
         }
         if (mediaDownloadButton != null) {
             mediaDownloadButton.setEnabled(!cameraCommandPending && !mediaBusy && !sdRecording);
+            mediaDownloadButton.setText(mediaBusy ? "LEYENDO / DESCARGANDO\nESPERA DJI…"
+                    : "VER VIDEOS DJI\nmicroSD \u2192 TEL\u00c9FONO");
         }
         if (verticalButton != null) {
             verticalButton.setEnabled(!cameraCommandPending && !mediaBusy && !sdRecording);
@@ -723,79 +733,205 @@ public final class DjiFlyActivity extends Activity {
 
     private void browseSdVideos() {
         if (cameraCommandPending || mediaBusy || sdRecording) {
-            setStatus("Detén la grabación antes de abrir los videos de la microSD.");
+            showMediaNotice("Grabación en curso", "Detén la grabación antes de leer la microSD DJI.");
             return;
         }
         Aircraft aircraft = connectedAircraft();
         if (aircraft == null) {
-            setStatus("Conecta el Mini 2 para acceder a los videos de la microSD.");
+            showMediaNotice("Mini 2 desconectado",
+                    "Conecta el control RC-N1 al teléfono, enciende el Mini 2 y espera el indicador CONECTADO.");
             return;
         }
-        if (!isGroundedForMedia(aircraft)) return;
+        if (!isGroundedForMedia(aircraft)) {
+            showMediaNotice("MicroSD DJI", "La lectura y descarga están disponibles con el Mini 2 en tierra y los motores apagados.");
+            return;
+        }
         Camera camera = aircraft.getCamera();
         if (camera == null) {
-            setStatus("La cámara DJI no está disponible.");
+            showMediaNotice("Cámara DJI no disponible", "El SDK aún no detecta la cámara del Mini 2. Revisa la conexión y vuelve a intentarlo.");
             return;
         }
         try {
             if (!camera.isMediaDownloadModeSupported()) {
-                setStatus("El SDK DJI no habilita la descarga de videos para este producto.");
+                showMediaNotice("Acceso no disponible",
+                        "El Mini 2 debe estar conectado por el RC-N1 con DJI Mobile SDK V4.18. El SDK informa que esta cámara no habilita Media Download.");
                 return;
             }
         } catch (RuntimeException | LinkageError failure) {
-            setStatus("No se pudo consultar el acceso a la microSD: " + failure.getClass().getSimpleName());
+            showMediaNotice("Error DJI", "No se pudo consultar el acceso a la microSD: "
+                    + failure.getClass().getSimpleName() + " · " + String.valueOf(failure.getMessage()));
             return;
         }
         MediaManager manager;
         try {
             manager = camera.getMediaManager();
         } catch (RuntimeException | LinkageError failure) {
-            setStatus("No se pudo abrir el administrador de la microSD: " + failure.getClass().getSimpleName());
+            showMediaNotice("Error DJI", "No se pudo obtener el administrador de medios: "
+                    + failure.getClass().getSimpleName() + " · " + String.valueOf(failure.getMessage()));
             return;
         }
         if (manager == null) {
-            setStatus("El administrador de archivos DJI no está disponible.");
+            showMediaNotice("Administrador DJI no disponible",
+                    "La cámara no entregó MediaManager. Cierra DJI Fly, vuelve a conectar el cable USB y reinicia FarusFly.");
             return;
         }
+
         mediaBusy = true;
+        mediaRefreshStarted = false;
         updateSdControls();
-        setStatus("Abriendo videos de la microSD…");
+        showMediaProgress("Solicitando acceso a la tarjeta del Mini 2…");
+        mediaListTimeout = () -> {
+            if (mediaBusy && !isDestroyed()) {
+                failMediaSession(camera, manager,
+                        "El Mini 2 no respondió al leer la microSD en 30 segundos. Verifica que esté encendido y que la tarjeta esté insertada.");
+            }
+        };
+        uiHandler.postDelayed(mediaListTimeout, 30000);
+        diagnostics.record("solicitud de acceso microSD DJI");
+
         try {
             camera.setMode(SettingsDefinitions.CameraMode.MEDIA_DOWNLOAD, modeError -> {
                 if (modeError != null) {
-                    runOnUiThread(() -> finishMediaSession(camera, manager,
-                            "No se pudo abrir la microSD: " + safeDjiMessage(modeError)));
+                    runOnUiThread(() -> failMediaSession(camera, manager,
+                            "DJI rechazó el modo de lectura de microSD: " + safeDjiMessage(modeError)));
                     return;
                 }
-                try {
-                    manager.refreshFileListOfStorageLocation(SettingsDefinitions.StorageLocation.SDCARD, error -> {
-                        if (error != null) {
-                            runOnUiThread(() -> finishMediaSession(camera, manager,
-                                    "No se pudo leer la microSD: " + safeDjiMessage(error)));
-                            return;
-                        }
-                        List<MediaFile> snapshot;
-                        try {
-                            snapshot = manager.getSDCardFileListSnapshot();
-                        } catch (RuntimeException | LinkageError failure) {
-                            runOnUiThread(() -> finishMediaSession(camera, manager,
-                                    "No se pudo listar la microSD: " + failure.getClass().getSimpleName()));
-                            return;
-                        }
-                        runOnUiThread(() -> showSdVideoList(camera, manager, snapshot));
-                    });
-                } catch (RuntimeException | LinkageError failure) {
-                    runOnUiThread(() -> finishMediaSession(camera, manager,
-                            "No se pudo iniciar la lectura de la microSD: " + failure.getClass().getSimpleName()));
-                }
+                runOnUiThread(() -> {
+                    if (!mediaBusy || isDestroyed()) return;
+                    showMediaProgress("Modo de lectura activado. Comprobando la lista de archivos…");
+                    prepareSdVideoList(camera, manager);
+                });
             });
         } catch (RuntimeException | LinkageError failure) {
-            finishMediaSession(camera, manager, "Error al abrir videos DJI: "
-                    + failure.getClass().getSimpleName());
+            failMediaSession(camera, manager,
+                    "No se pudo cambiar la cámara a modo de lectura: "
+                            + failure.getClass().getSimpleName() + " · " + String.valueOf(failure.getMessage()));
+        }
+    }
+
+    private boolean isSdListBusy(MediaManager.FileListState state) {
+        return state == MediaManager.FileListState.SYNCING
+                || state == MediaManager.FileListState.DELETING;
+    }
+
+    private void prepareSdVideoList(Camera camera, MediaManager manager) {
+        if (!mediaBusy || mediaRefreshStarted) return;
+        try {
+            MediaManager.FileListState state = manager.getSDCardFileListState();
+            if (isSdListBusy(state)) {
+                showMediaProgress("DJI está sincronizando la microSD. Espera un momento…");
+                clearMediaStateListener();
+                mediaStateManager = manager;
+                mediaFileListListener = new FileListStateListener() {
+                    @Override public void onFileListStateChange(MediaManager.FileListState newState) {
+                        if (isSdListBusy(newState)) return;
+                        uiHandler.post(() -> {
+                            if (!mediaBusy || isDestroyed() || mediaStateManager != manager) return;
+                            clearMediaStateListener();
+                            prepareSdVideoList(camera, manager);
+                        });
+                    }
+                };
+                manager.addUpdateStorageLocationListener(SettingsDefinitions.StorageLocation.SDCARD,
+                        mediaFileListListener);
+                MediaManager.FileListState latest = manager.getSDCardFileListState();
+                if (!isSdListBusy(latest)) {
+                    mediaFileListListener.onFileListStateChange(latest);
+                }
+                return;
+            }
+            refreshSdVideoList(camera, manager);
+        } catch (RuntimeException | LinkageError failure) {
+            failMediaSession(camera, manager, "No se pudo preparar la lectura de la microSD: "
+                    + failure.getClass().getSimpleName() + " · " + String.valueOf(failure.getMessage()));
+        }
+    }
+
+    private void refreshSdVideoList(Camera camera, MediaManager manager) {
+        if (!mediaBusy || mediaRefreshStarted) return;
+        mediaRefreshStarted = true;
+        clearMediaStateListener();
+        showMediaProgress("Leyendo nombres y tamaños desde la microSD…");
+        try {
+            manager.refreshFileListOfStorageLocation(SettingsDefinitions.StorageLocation.SDCARD, error -> {
+                if (error != null) {
+                    runOnUiThread(() -> failMediaSession(camera, manager,
+                            "DJI no pudo leer la microSD: " + safeDjiMessage(error)));
+                    return;
+                }
+                List<MediaFile> snapshot;
+                try {
+                    snapshot = manager.getSDCardFileListSnapshot();
+                } catch (RuntimeException | LinkageError failure) {
+                    runOnUiThread(() -> failMediaSession(camera, manager,
+                            "DJI leyó la tarjeta pero no devolvió la lista: "
+                                    + failure.getClass().getSimpleName()));
+                    return;
+                }
+                runOnUiThread(() -> showSdVideoList(camera, manager, snapshot));
+            });
+        } catch (RuntimeException | LinkageError failure) {
+            failMediaSession(camera, manager, "Falló el comando de lectura microSD: "
+                    + failure.getClass().getSimpleName() + " · " + String.valueOf(failure.getMessage()));
+        }
+    }
+
+    private void showMediaProgress(String message) {
+        if (isFinishing() || isDestroyed()) return;
+        if (mediaProgressDialog == null) {
+            LinearLayout content = new LinearLayout(this);
+            content.setGravity(Gravity.CENTER_VERTICAL);
+            content.setOrientation(LinearLayout.HORIZONTAL);
+            content.setPadding(dp(22), dp(8), dp(22), dp(8));
+            ProgressBar spinner = new ProgressBar(this);
+            content.addView(spinner, new LinearLayout.LayoutParams(dp(34), dp(34)));
+            mediaProgressMessage = text("", 14, WHITE, false);
+            mediaProgressMessage.setPadding(dp(14), 0, 0, 0);
+            content.addView(mediaProgressMessage, new LinearLayout.LayoutParams(0, -2, 1f));
+            mediaProgressDialog = new AlertDialog.Builder(this)
+                    .setTitle("Acceso a microSD DJI")
+                    .setView(content)
+                    .setCancelable(false)
+                    .create();
+        }
+        mediaProgressMessage.setText(message);
+        if (!mediaProgressDialog.isShowing()) mediaProgressDialog.show();
+    }
+
+    private void dismissMediaProgress() {
+        if (mediaProgressDialog != null && mediaProgressDialog.isShowing()) {
+            mediaProgressDialog.dismiss();
+        }
+    }
+
+    private void showMediaNotice(String title, String message) {
+        setStatus(message);
+        if (isFinishing() || isDestroyed()) return;
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton("ENTENDIDO", null)
+                .show();
+    }
+
+    private void failMediaSession(Camera camera, MediaManager manager, String message) {
+        finishMediaSession(camera, manager, message);
+        showMediaNotice("Acceso a la microSD DJI", message);
+    }
+
+    private void clearMediaStateListener() {
+        MediaManager manager = mediaStateManager;
+        FileListStateListener listener = mediaFileListListener;
+        mediaStateManager = null;
+        mediaFileListListener = null;
+        if (manager != null && listener != null) {
+            try { manager.removeFileListStateCallback(listener); } catch (RuntimeException | LinkageError ignored) { }
         }
     }
 
     private void showSdVideoList(Camera camera, MediaManager manager, List<MediaFile> snapshot) {
+        cancelMediaListTimeout();
+        dismissMediaProgress();
         if (isDestroyed()) {
             finishMediaSession(camera, manager, "Pantalla cerrada.");
             return;
@@ -811,7 +947,10 @@ public final class DjiFlyActivity extends Activity {
         }
         Collections.sort(videos, (left, right) -> Long.compare(right.getTimeCreated(), left.getTimeCreated()));
         if (videos.isEmpty()) {
-            finishMediaSession(camera, manager, "No hay videos en la microSD del Mini 2.");
+            failMediaSession(camera, manager,
+                    snapshot == null
+                            ? "DJI no entregó la lista de archivos. Confirma que la tarjeta microSD esté insertada y vuelve a intentarlo."
+                            : "La microSD se abrió, pero no hay videos MP4 o MOV. Graba un clip con la cámara DJI y vuelve a leerla.");
             return;
         }
         String[] labels = new String[videos.size()];
@@ -850,23 +989,24 @@ public final class DjiFlyActivity extends Activity {
     private void downloadSdVideo(Camera camera, MediaManager manager, MediaFile media) {
         final File directory = new File(getFilesDir(), "dji-media");
         if (!directory.exists() && !directory.mkdirs()) {
-            finishMediaSession(camera, manager, "No se pudo crear la carpeta temporal para el video.");
+            failMediaSession(camera, manager, "No se pudo preparar el almacenamiento temporal para descargar el video de la microSD.");
             return;
         }
         long fileBytes = Math.max(0, media.getFileSize());
         try {
             long required = fileBytes > 0 ? fileBytes * 2 + 32L * 1024 * 1024 : 128L * 1024 * 1024;
             if (new StatFs(directory.getAbsolutePath()).getAvailableBytes() < required) {
-                finishMediaSession(camera, manager, "Espacio insuficiente: libera almacenamiento para copiar el video 4K.");
+                failMediaSession(camera, manager, "Espacio insuficiente: libera almacenamiento en el teléfono para copiar el video original desde la microSD.");
                 return;
             }
         } catch (RuntimeException ignored) { }
         lastMediaDownloadPercent = -1;
+        showMediaProgress("Solicitando el archivo original a la tarjeta del Mini 2…");
         setStatus("Descargando archivo original desde la microSD…");
         try {
             media.fetchFileData(directory, null, new DownloadListener<String>() {
                 @Override public void onStart() {
-                    runOnUiThread(() -> recordStatus.setText("Descargando original 4K desde microSD…"));
+                    runOnUiThread(() -> { recordStatus.setText("Descargando original 4K desde microSD…"); showMediaProgress("Descargando video original desde la microSD…"); });
                 }
                 @Override public void onRateUpdate(long total, long current, long perSecond) {
                     onProgress(total, current);
@@ -876,7 +1016,7 @@ public final class DjiFlyActivity extends Activity {
                     int percent = (int) Math.min(100, current * 100 / total);
                     if (percent == lastMediaDownloadPercent) return;
                     lastMediaDownloadPercent = percent;
-                    runOnUiThread(() -> recordStatus.setText("Descarga microSD: " + percent + "%"));
+                    runOnUiThread(() -> { recordStatus.setText("Descarga microSD: " + percent + "%"); showMediaProgress("Descargando video original · " + percent + "%"); });
                 }
                 @Override public void onRealtimeDataUpdate(byte[] data, long position, boolean isLastPack) { }
                 @Override public void onSuccess(String path) {
@@ -891,25 +1031,30 @@ public final class DjiFlyActivity extends Activity {
                         String failure = null;
                         boolean galleryCopy = true;
                         try {
-                            if (!completedFile.isFile()) throw new IOException("No se recibió el archivo descargado.");
+                            if (!completedFile.isFile() || completedFile.length() == 0) {
+                                throw new IOException("DJI informó que terminó, pero no entregó el archivo. Revisa la conexión y vuelve a intentarlo.");
+                            }
                             saved = saveDjiVideoToGallery(completedFile);
                             completedFile.delete();
                         } catch (IOException | RuntimeException error) {
                             failure = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
-                            try {
-                                saved = FileProvider.getUriForFile(DjiFlyActivity.this,
-                                        getPackageName() + ".provider", completedFile);
-                                galleryCopy = false;
-                            } catch (RuntimeException shareError) {
-                                failure += "; " + shareError.getClass().getSimpleName();
+                            if (completedFile.isFile() && completedFile.length() > 0) {
+                                try {
+                                    saved = FileProvider.getUriForFile(DjiFlyActivity.this,
+                                            getPackageName() + ".provider", completedFile);
+                                    galleryCopy = false;
+                                } catch (RuntimeException shareError) {
+                                    failure += "; " + shareError.getClass().getSimpleName();
+                                }
                             }
-                        }
+                                                }
                         final Uri savedUri = saved;
                         final String failureMessage = failure;
                         final boolean savedInGallery = galleryCopy;
                         runOnUiThread(() -> {
                             if (savedUri == null) {
-                                setStatus("No se pudo guardar el video en el teléfono: " + failureMessage);
+                                showMediaNotice("No se pudo copiar el video",
+                                        "El archivo original sigue en la microSD. " + failureMessage);
                                 return;
                             }
                             lastDjiVideo = savedUri;
@@ -932,18 +1077,19 @@ public final class DjiFlyActivity extends Activity {
                     }, "FarusFly-media-copy").start();
                 }
                 @Override public void onFailure(DJIError error) {
-                    runOnUiThread(() -> finishMediaSession(camera, manager,
-                            "Falló la descarga: " + safeDjiMessage(error)));
+                    runOnUiThread(() -> failMediaSession(camera, manager, "DJI no pudo descargar el archivo desde la microSD: " + safeDjiMessage(error)));
                 }
             });
         } catch (RuntimeException | LinkageError failure) {
-            finishMediaSession(camera, manager, "No se pudo iniciar la descarga: "
-                    + failure.getClass().getSimpleName());
+            failMediaSession(camera, manager, "No se pudo iniciar la descarga desde la microSD: " + failure.getClass().getSimpleName() + " · " + String.valueOf(failure.getMessage()));
         }
     }
 
     private void finishMediaSession(Camera camera, MediaManager manager, String message) {
         try { manager.exitMediaDownloading(); } catch (RuntimeException | LinkageError ignored) { }
+        cancelMediaListTimeout();
+        clearMediaStateListener();
+        dismissMediaProgress();
         mediaBusy = false;
         updateSdControls();
         if (recordStatus != null && (clipRecorder == null || !clipRecorder.isBusy())) {
@@ -965,6 +1111,11 @@ public final class DjiFlyActivity extends Activity {
                 });
             } catch (RuntimeException | LinkageError ignored) { }
         }, 600);
+    }
+
+    private void cancelMediaListTimeout() {
+        if (mediaListTimeout != null) uiHandler.removeCallbacks(mediaListTimeout);
+        mediaListTimeout = null;
     }
 
     private Uri saveDjiVideoToGallery(File source) throws IOException {
@@ -1172,6 +1323,9 @@ public final class DjiFlyActivity extends Activity {
 
     @Override protected void onDestroy() {
         try { unregisterReceiver(usbPermissionReceiver); } catch (IllegalArgumentException ignored) { }
+        cancelMediaListTimeout();
+        clearMediaStateListener();
+        dismissMediaProgress();
         if (clipRecorder != null) clipRecorder.close();
         if (sdRecording) {
             Aircraft aircraft = connectedAircraft();

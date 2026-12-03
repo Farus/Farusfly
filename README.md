@@ -1,4 +1,4 @@
-# FarusFly AI 0.9.10 - Centro DJI + herramientas FarusFly
+# FarusFly AI 0.9.11 - Centro DJI + herramientas FarusFly
 
 Aplicación Android para DJI Mini 2 basada en DJI Mobile SDK V4.18. El Centro de Vuelo reúne funciones accesibles del controlador, cámara y sensores DJI, junto con herramientas creativas y análisis visual experimental de FarusFly.
 
@@ -35,7 +35,7 @@ La grabación local 9:16 proviene de la vista previa, no es 4K. Para conservar l
 
 ## Compilación y estado
 
-Versión candidata 0.9.10 (versionCode 28). GitHub Actions ejecuta pruebas unitarias, incluido el cálculo del recorte 9:16, y compila un APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI no demuestra que la conexión, cámara, exportación 4K vertical o controles funcionen en el Honor 400 Pro y el Mini 2; esa validación requiere el equipo físico.
+Versión candidata 0.9.11 (versionCode 29). GitHub Actions ejecuta pruebas unitarias, incluido el cálculo del recorte 9:16, y compila un APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI no demuestra que la conexión, cámara, exportación 4K vertical o controles funcionen en el Honor 400 Pro y el Mini 2; esa validación requiere el equipo físico.
 
 La clave DJI se configura en CI como secreto `DJI_APP_KEY`; no la añadas al código ni a commits.
 
