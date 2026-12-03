@@ -60,7 +60,6 @@ import java.util.Locale;
 /** DJI Fly-inspired landscape camera screen. Preview and recording only; no flight commands. */
 public final class DjiFlyActivity extends Activity {
     private static final int DJI_PERMISSION = 201;
-    private static final int VIDEO_MIC_PERMISSION = 202;
     private static final int PICK_VERTICAL_SOURCE = 203;
     private static final String USB_PERMISSION = "cl.farus.farusfly.USB_PERMISSION";
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
@@ -69,25 +68,22 @@ public final class DjiFlyActivity extends Activity {
     private DjiDiagnostics diagnostics;
     private DjiConnection djiConnection;
     private DjiVideoPreview djiVideo;
-    private FlightClipRecorder clipRecorder;
     private VisualObstacleGuard visualGuard;
     private TextureView preview;
     private ObstacleOverlayView obstacleOverlay;
-    private PortraitCropMaskView cropMaskView;
+    private PortraitGuideView portraitGuideView;
     private TextView linkBadge, cameraBadge, statusLine, recordStatus, frameHint;
-    private TextView connectButton, cameraButton, aiButton, recordButton, shareButton, frameModeButton;
-    private boolean portraitComposition = true;
+    private TextView connectButton, aiButton;
     private boolean djiConnected;
-    private boolean cameraActive;
     private boolean aiActive;
     private boolean usbPermissionPending;
-    private Uri lastVideo;
     private Uri lastDjiVideo;
     private TextView sdRecordButton, sdRecordStatus, mediaDownloadButton, verticalButton;
     private boolean sdRecording;
     private boolean cameraCommandPending;
     private boolean mediaBusy;
     private boolean mediaRefreshStarted;
+    private boolean mediaPlaybackMode;
     private MediaManager mediaStateManager;
     private MediaManager.FileListStateListener mediaFileListListener;
     private AlertDialog mediaProgressDialog;
@@ -117,15 +113,13 @@ public final class DjiFlyActivity extends Activity {
             diagnostics = new DjiDiagnostics(this);
             previousInterruption = diagnostics.previousInterruption();
             diagnostics.record("inicio de pantalla DJI Fly " + BuildConfig.VERSION_NAME);
-            createFlightScreen(savedInstanceState, previousInterruption);
+            createFlightScreen(previousInterruption);
         } catch (Throwable failure) {
             showStartupFallback(failure);
         }
     }
 
-    private void createFlightScreen(Bundle savedInstanceState, String previousInterruption) {
-        portraitComposition = savedInstanceState == null
-                || savedInstanceState.getBoolean("farusfly_portrait_composition", true);
+    private void createFlightScreen(String previousInterruption) {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
@@ -136,8 +130,8 @@ public final class DjiFlyActivity extends Activity {
         obstacleOverlay.setVisibility(View.GONE);
         root.addView(obstacleOverlay, new FrameLayout.LayoutParams(-1, -1));
 
-        cropMaskView = new PortraitCropMaskView(this);
-        root.addView(cropMaskView, new FrameLayout.LayoutParams(-1, -1));
+        portraitGuideView = new PortraitGuideView(this);
+        root.addView(portraitGuideView, new FrameLayout.LayoutParams(-1, -1));
 
         ReticleView reticle = new ReticleView(this);
         FrameLayout.LayoutParams reticleParams = new FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER);
@@ -147,7 +141,7 @@ public final class DjiFlyActivity extends Activity {
         buildLeftControls(root);
         buildRightControls(root);
         buildBottomBar(root);
-        updateFrameModeUi();
+        updateCompositionGuide();
         setContentView(root);
         hideSystemBars();
 
@@ -163,21 +157,6 @@ public final class DjiFlyActivity extends Activity {
             cameraBadge.setTextColor(message.contains("directo") ? MINT : WHITE);
             setStatus(message);
         }), diagnostics::record);
-
-        clipRecorder = new FlightClipRecorder(this, preview, djiVideo::hasRecentFrame,
-                (message, result) -> {
-                    if (isDestroyed()) return;
-                    recordStatus.setText(message);
-                    boolean recording = clipRecorder.isRecording();
-                    recordButton.setText(recording ? "■  DETENER" : recordButtonLabel());
-                    recordButton.setTextColor(recording ? WHITE : 0xFFFF7777);
-                    recordButton.setEnabled(!clipRecorder.isFinishing());
-                    frameModeButton.setEnabled(!clipRecorder.isBusy());
-                    if (result != null) {
-                        lastVideo = result;
-                        shareButton.setVisibility(View.VISIBLE);
-                    }
-                });
 
         visualGuard = new VisualObstacleGuard(preview, obstacleOverlay, djiVideo::hasRecentFrame,
                 (message, alert) -> runOnUiThread(() -> {
@@ -196,31 +175,25 @@ public final class DjiFlyActivity extends Activity {
                             connected ? MINT : 0xFFFFC266);
                     connectButton.setText(connected ? "✓  CONECTADO" : "↔  CONECTAR");
                     if (connected) {
-                        cameraActive = true;
                         djiVideo.setProductConnected(true);
                         djiVideo.start();
-                        cameraButton.setText("◉  VISTA ACTIVA");
+                        recordStatus.setText("Vista en vivo automática · Mini 2 conectado\nGraba el original 4K/30 en la microSD");
                     } else {
-                        cameraActive = false;
-                        if (clipRecorder != null) clipRecorder.stop();
                         if (visualGuard != null) visualGuard.stop();
                         aiActive = false;
                         obstacleOverlay.setVisibility(View.GONE);
                         djiVideo.setProductConnected(false);
-                        cameraButton.setText("◉  ACTIVAR VISTA");
+                        recordStatus.setText("La vista en vivo se activa al conectar el Mini 2\nEl video DJI se guarda en la microSD");
                     }
                     diagnostics.record(connected ? "Mini 2 conectado; cámara iniciada"
                             : "desconexión del Mini 2");
                 }), diagnostics::record);
 
         connectButton.setOnClickListener(view -> connectDji());
-        cameraButton.setOnClickListener(view -> toggleCamera());
         aiButton.setOnClickListener(view -> toggleAi());
         sdRecordButton.setOnClickListener(view -> toggleSdRecording());
         mediaDownloadButton.setOnClickListener(view -> browseSdVideos());
         verticalButton.setOnClickListener(view -> createVerticalVideo());
-        recordButton.setOnClickListener(view -> toggleVideoRecording());
-        shareButton.setOnClickListener(view -> shareVideo());
 
         handleUsbAttachment(getIntent());
     }
@@ -278,10 +251,6 @@ public final class DjiFlyActivity extends Activity {
         cameraBadge = textPill("◌ CÁMARA EN ESPERA", MUTED);
         bar.addView(cameraBadge, spaced(0, 0, dp(8), 0));
 
-        frameModeButton = actionChip(portraitComposition ? "VISTA NORMAL" : "VISTA 9:16", MINT);
-        frameModeButton.setOnClickListener(view -> toggleFrameMode());
-        bar.addView(frameModeButton, spaced(0, 0, dp(8), 0));
-
         TextView studio = actionChip("STUDIO", MINT);
         studio.setOnClickListener(view -> startActivity(new Intent(this, FlightStudioActivity.class)));
         bar.addView(studio, spaced(0, 0, dp(6), 0));
@@ -302,10 +271,8 @@ public final class DjiFlyActivity extends Activity {
         panel.setBackground(roundRect(0xCC071018, dp(12), 0x334E6873));
 
         connectButton = toolButton("↔", "CONECTAR");
-        cameraButton = toolButton("◉", "ACTIVAR VISTA");
         aiButton = toolButton("AI", "IA · PAUSADA");
         panel.addView(connectButton, toolParams());
-        panel.addView(cameraButton, toolParams());
         panel.addView(aiButton, toolParams());
 
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(102), -2,
@@ -354,24 +321,12 @@ public final class DjiFlyActivity extends Activity {
             verticalButton.setText("CREAR 9:16\nÚLTIMO VIDEO DJI");
         }
 
-        TextView phoneTitle = text("VISTA DEL TEL\u00c9FONO", 9, MUTED, true);
+        TextView phoneTitle = text("VISTA EN VIVO DJI", 9, MUTED, true);
         phoneTitle.setGravity(Gravity.CENTER);
         phoneTitle.setPadding(0, dp(3), 0, dp(2));
         panel.addView(phoneTitle, new LinearLayout.LayoutParams(-1, -2));
 
-        recordButton = text("\u25cf  GRABAR VISTA\nDEL M\u00d3VIL \u00b7 9:16", 9, 0xFFFF7777, true);
-        recordButton.setGravity(Gravity.CENTER);
-        recordButton.setPadding(dp(5), dp(8), dp(5), dp(8));
-        recordButton.setBackground(roundRect(0xFF3A2026, dp(10), 0xFFFF7777));
-        panel.addView(recordButton, toolParams());
-
-        shareButton = text("COMPARTIR VISTA", 9, WHITE, true);
-        shareButton.setGravity(Gravity.CENTER);
-        shareButton.setPadding(dp(4), dp(7), dp(4), dp(7));
-        shareButton.setVisibility(View.GONE);
-        panel.addView(shareButton, toolParams());
-
-        recordStatus = text("Vista del m\u00f3vil \u00b7 hasta 24 fps\n4K/30 original en microSD DJI", 8, MUTED, false);
+        recordStatus = text("La vista en vivo se activa al conectar\nEl original DJI 4K/30 se graba en microSD", 8, MUTED, false);
         recordStatus.setGravity(Gravity.CENTER);
         recordStatus.setPadding(dp(2), dp(2), dp(2), 0);
         panel.addView(recordStatus, new LinearLayout.LayoutParams(-1, -2));
@@ -441,48 +396,17 @@ public final class DjiFlyActivity extends Activity {
         startActivity(intent);
     }
 
-    private void toggleFrameMode() {
-        if (clipRecorder != null && clipRecorder.isBusy()) {
-            setStatus("Detén y guarda el video antes de cambiar el encuadre.");
-            return;
+    private void updateCompositionGuide() {
+        if (portraitGuideView != null) {
+            portraitGuideView.setVisibility(View.VISIBLE);
+            portraitGuideView.invalidate();
         }
-        portraitComposition = !portraitComposition;
-        updateFrameModeUi();
-        setStatus(portraitComposition
-                ? "Encuadre vertical 9:16. Toca VISTA NORMAL para recuperar toda la imagen DJI."
-                : "Vista horizontal completa. El control RC-N1 sigue pilotando el Mini 2.");
-    }
-
-    private String recordButtonLabel() {
-        return "\u25cf  GRABAR VISTA\nDEL M\u00d3VIL \u00b7 " + (portraitComposition ? "9:16" : "16:9");
-    }
-
-    private void updateFrameModeUi() {
-        if (cropMaskView != null) {
-            cropMaskView.setVisibility(portraitComposition ? View.VISIBLE : View.GONE);
-        }
-        if (frameModeButton != null) {
-            frameModeButton.setText(portraitComposition ? "VISTA NORMAL" : "VISTA 9:16");
-            frameModeButton.setEnabled(clipRecorder == null || !clipRecorder.isBusy());
-        }
-        if (recordButton != null && (clipRecorder == null || !clipRecorder.isRecording())) {
-            recordButton.setText(recordButtonLabel());
-        }
-        if (recordStatus != null && (clipRecorder == null || !clipRecorder.isBusy())) {
-            recordStatus.setText(portraitComposition
-                    ? "Vista del m\u00f3vil 9:16 \u00b7 hasta 24 fps\n4K/30 original en microSD DJI"
-                    : "Vista del m\u00f3vil 16:9 \u00b7 hasta 24 fps\n4K/30 original en microSD DJI");
+        if (recordStatus != null && !mediaBusy) {
+            recordStatus.setText("Vista completa DJI · guías 9:16 · original 4K/30 en microSD");
         }
         if (frameHint != null) {
-            frameHint.setText(portraitComposition
-                    ? "Toca VISTA NORMAL para ver todo el encuadre"
-                    : "Vista completa; el RC-N1 mantiene el control manual");
+            frameHint.setText("Líneas finas: límites del recorte vertical 9:16");
         }
-    }
-
-    @Override protected void onSaveInstanceState(Bundle outState) {
-        outState.putBoolean("farusfly_portrait_composition", portraitComposition);
-        super.onSaveInstanceState(outState);
     }
 
     private void connectDji() {
@@ -532,24 +456,6 @@ public final class DjiFlyActivity extends Activity {
         return null;
     }
 
-    private void toggleCamera() {
-        if (!djiConnected) {
-            setStatus("Primero conecta el mando DJI por USB.");
-            return;
-        }
-        cameraActive = !cameraActive;
-        if (cameraActive) {
-            djiVideo.start();
-            cameraButton.setText("◉  VISTA ACTIVA");
-            setStatus("Solicitando imagen en directo del Mini 2…");
-        } else {
-            if (clipRecorder.isRecording()) clipRecorder.stop();
-            djiVideo.stop();
-            cameraButton.setText("◉  ACTIVAR VISTA");
-            setPill(cameraBadge, "◌ CÁMARA PAUSADA", MUTED);
-        }
-    }
-
     private void toggleAi() {
         if (!aiActive) {
             if (!djiVideo.hasRecentFrame()) {
@@ -568,36 +474,10 @@ public final class DjiFlyActivity extends Activity {
         }
     }
 
-    private void toggleVideoRecording() {
-        if (sdRecording || cameraCommandPending || mediaBusy) {
-            setStatus("Detén la grabación o transferencia DJI antes de grabar el MP4 local.");
-            return;
-        }
-        if (clipRecorder.isRecording()) {
-            clipRecorder.stop();
-            return;
-        }
-        if (clipRecorder.isBusy()) return;
-        if (!djiVideo.hasRecentFrame()) {
-            setStatus("Activa la vista DJI y espera a ver la imagen en directo antes de grabar.");
-            return;
-        }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, VIDEO_MIC_PERMISSION);
-            return;
-        }
-        if (portraitComposition) clipRecorder.startPortrait();
-        else clipRecorder.start();
-    }
-
     private void toggleSdRecording() {
         if (cameraCommandPending || mediaBusy) return;
         if (sdRecording) {
             stopSdRecording();
-            return;
-        }
-        if (clipRecorder != null && clipRecorder.isBusy()) {
-            setStatus("Detén primero la grabación local 9:16.");
             return;
         }
         Aircraft aircraft = connectedAircraft();
@@ -777,6 +657,7 @@ public final class DjiFlyActivity extends Activity {
 
         mediaBusy = true;
         mediaRefreshStarted = false;
+        mediaPlaybackMode = false;
         updateSdControls();
         showMediaProgress("Solicitando acceso a la tarjeta del Mini 2…");
         mediaListTimeout = () -> {
@@ -791,8 +672,7 @@ public final class DjiFlyActivity extends Activity {
         try {
             camera.setMode(SettingsDefinitions.CameraMode.MEDIA_DOWNLOAD, modeError -> {
                 if (modeError != null) {
-                    runOnUiThread(() -> failMediaSession(camera, manager,
-                            "DJI rechazó el modo de lectura de microSD: " + safeDjiMessage(modeError)));
+                    runOnUiThread(() -> enterPlaybackFallback(camera, manager, modeError));
                     return;
                 }
                 runOnUiThread(() -> {
@@ -805,6 +685,43 @@ public final class DjiFlyActivity extends Activity {
             failMediaSession(camera, manager,
                     "No se pudo cambiar la cámara a modo de lectura: "
                             + failure.getClass().getSimpleName() + " · " + String.valueOf(failure.getMessage()));
+        }
+    }
+
+    private void enterPlaybackFallback(Camera camera, MediaManager manager, DJIError modeError) {
+        if (!mediaBusy || isDestroyed()) return;
+        boolean playbackSupported;
+        try {
+            playbackSupported = camera.isFlatCameraModeSupported();
+        } catch (RuntimeException | LinkageError failure) {
+            failMediaSession(camera, manager, "DJI rechazó MEDIA_DOWNLOAD (" + safeDjiMessage(modeError)
+                    + ") y no se pudo consultar el modo alternativo de reproducción.");
+            return;
+        }
+        if (!playbackSupported) {
+            failMediaSession(camera, manager, "DJI rechazó MEDIA_DOWNLOAD (" + safeDjiMessage(modeError)
+                    + "). Este Mini 2 no expone el modo de reproducción alternativo por SDK.");
+            return;
+        }
+        showMediaProgress("El Mini 2 rechazó MEDIA_DOWNLOAD. Intentando su modo de reproducción…");
+        try {
+            camera.enterPlayback(playbackError -> {
+                if (playbackError != null) {
+                    runOnUiThread(() -> failMediaSession(camera, manager,
+                            "DJI rechazó MEDIA_DOWNLOAD (" + safeDjiMessage(modeError)
+                                    + ") y también el modo de reproducción (" + safeDjiMessage(playbackError) + ")."));
+                    return;
+                }
+                runOnUiThread(() -> {
+                    if (!mediaBusy || isDestroyed()) return;
+                    mediaPlaybackMode = true;
+                    showMediaProgress("Modo de reproducción DJI activado. Leyendo la microSD…");
+                    prepareSdVideoList(camera, manager);
+                });
+            });
+        } catch (RuntimeException | LinkageError failure) {
+            failMediaSession(camera, manager, "No se pudo abrir la reproducción de archivos del Mini 2: "
+                    + failure.getClass().getSimpleName() + " · " + String.valueOf(failure.getMessage()));
         }
     }
 
@@ -1085,31 +1002,64 @@ public final class DjiFlyActivity extends Activity {
     }
 
     private void finishMediaSession(Camera camera, MediaManager manager, String message) {
-        try { manager.exitMediaDownloading(); } catch (RuntimeException | LinkageError ignored) { }
+        boolean wasPlayback = mediaPlaybackMode;
+        mediaPlaybackMode = false;
+        if (wasPlayback && camera != null) {
+            try {
+                camera.exitPlayback(error -> runOnUiThread(() -> {
+                    if (error != null) setStatus("DJI no pudo salir de reproducción: " + safeDjiMessage(error));
+                    restoreDjiVideoAfterPlayback(camera);
+                }));
+            } catch (RuntimeException | LinkageError ignored) {
+                restoreDjiVideoAfterPlayback(camera);
+            }
+        } else {
+            try { manager.exitMediaDownloading(); } catch (RuntimeException | LinkageError ignored) { }
+            uiHandler.postDelayed(() -> restoreDjiRecordMode(camera), 600);
+        }
         cancelMediaListTimeout();
         clearMediaStateListener();
         dismissMediaProgress();
         mediaBusy = false;
         updateSdControls();
-        if (recordStatus != null && (clipRecorder == null || !clipRecorder.isBusy())) {
-            recordStatus.setText(portraitComposition ? "Local 9:16 · hasta 24 fps\nEl 4K/30 DJI está en Galería"
-                    : "Local 16:9 · hasta 24 fps\nEl 4K/30 DJI está en Galería");
+        if (recordStatus != null) {
+            recordStatus.setText("Vista completa DJI · guías 9:16 · original 4K/30 en microSD");
         }
         if (!message.isEmpty()) setStatus(message);
-        uiHandler.postDelayed(() -> {
-            if (isDestroyed() || camera == null) return;
-            try {
-                camera.setMode(SettingsDefinitions.CameraMode.RECORD_VIDEO, modeError -> {
-                    if (modeError != null) return;
-                    camera.setVideoStandard(SettingsDefinitions.VideoStandard.NTSC, standardError -> {
-                        if (standardError != null) return;
-                        camera.setVideoResolutionAndFrameRate(new ResolutionAndFrameRate(
-                                SettingsDefinitions.VideoResolution.RESOLUTION_3840x2160,
-                                SettingsDefinitions.VideoFrameRate.FRAME_RATE_30_FPS), qualityError -> { });
-                    });
+    }
+
+    private void restoreDjiVideoAfterPlayback(Camera camera) {
+        if (isDestroyed() || camera == null) return;
+        try {
+            if (camera.isFlatCameraModeSupported()) {
+                camera.setFlatMode(SettingsDefinitions.FlatCameraMode.VIDEO_NORMAL, error -> {
+                    if (error == null) setDjiVideoQuality(camera);
+                    else restoreDjiRecordMode(camera);
                 });
-            } catch (RuntimeException | LinkageError ignored) { }
-        }, 600);
+                return;
+            }
+        } catch (RuntimeException | LinkageError ignored) { }
+        restoreDjiRecordMode(camera);
+    }
+
+    private void restoreDjiRecordMode(Camera camera) {
+        if (isDestroyed() || camera == null) return;
+        try {
+            camera.setMode(SettingsDefinitions.CameraMode.RECORD_VIDEO, modeError -> {
+                if (modeError == null) setDjiVideoQuality(camera);
+            });
+        } catch (RuntimeException | LinkageError ignored) { }
+    }
+
+    private void setDjiVideoQuality(Camera camera) {
+        try {
+            camera.setVideoStandard(SettingsDefinitions.VideoStandard.NTSC, standardError -> {
+                if (standardError != null || isDestroyed()) return;
+                camera.setVideoResolutionAndFrameRate(new ResolutionAndFrameRate(
+                        SettingsDefinitions.VideoResolution.RESOLUTION_3840x2160,
+                        SettingsDefinitions.VideoFrameRate.FRAME_RATE_30_FPS), qualityError -> { });
+            });
+        } catch (RuntimeException | LinkageError ignored) { }
     }
 
     private void cancelMediaListTimeout() {
@@ -1169,16 +1119,6 @@ public final class DjiFlyActivity extends Activity {
         setStatus(error == null ? operation + " completado." : operation + ": " + safeDjiMessage(error));
     }
 
-    private void shareVideo() {
-        if (lastVideo == null) return;
-        Intent intent = new Intent(Intent.ACTION_SEND);
-        intent.setType("video/mp4");
-        intent.putExtra(Intent.EXTRA_STREAM, lastVideo);
-        intent.setClipData(android.content.ClipData.newRawUri("Grabación FarusFly", lastVideo));
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        startActivity(Intent.createChooser(intent, "Compartir video FarusFly"));
-    }
-
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != PICK_VERTICAL_SOURCE || resultCode != RESULT_OK || data == null
@@ -1200,9 +1140,6 @@ public final class DjiFlyActivity extends Activity {
         if (request == DJI_PERMISSION) {
             if (hasDjiRegistrationPermissions()) connectDji();
             else setStatus("Habilita Ubicación precisa y Teléfono en permisos de FarusFly para registrar DJI.");
-        } else if (request == VIDEO_MIC_PERMISSION) {
-            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) toggleVideoRecording();
-            else setStatus("Permite el micrófono para grabar video con audio ambiente.");
         }
     }
 
@@ -1315,17 +1252,19 @@ public final class DjiFlyActivity extends Activity {
         }
     }
 
-    @Override protected void onStop() {
-        if (clipRecorder != null) clipRecorder.stop();
-        super.onStop();
-    }
-
     @Override protected void onDestroy() {
         try { unregisterReceiver(usbPermissionReceiver); } catch (IllegalArgumentException ignored) { }
         cancelMediaListTimeout();
         clearMediaStateListener();
         dismissMediaProgress();
-        if (clipRecorder != null) clipRecorder.close();
+        if (mediaPlaybackMode) {
+            Aircraft aircraft = connectedAircraft();
+            Camera camera = aircraft == null ? null : aircraft.getCamera();
+            if (camera != null) {
+                try { camera.exitPlayback(error -> { }); } catch (RuntimeException | LinkageError ignored) { }
+            }
+            mediaPlaybackMode = false;
+        }
         if (sdRecording) {
             Aircraft aircraft = connectedAircraft();
             Camera camera = aircraft == null ? null : aircraft.getCamera();
@@ -1343,9 +1282,9 @@ public final class DjiFlyActivity extends Activity {
     private static final int MINT = 0xFF73E3C6;
     private static final int MUTED = 0xFFA9BBC3;
 
-    private final class PortraitCropMaskView extends View {
+    private final class PortraitGuideView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        PortraitCropMaskView(Context context) { super(context); setClickable(false); }
+        PortraitGuideView(Context context) { super(context); setClickable(false); }
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
@@ -1356,26 +1295,13 @@ public final class DjiFlyActivity extends Activity {
             float left = (width - frameWidth) / 2f;
             float right = left + frameWidth;
 
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.BLACK);
-            canvas.drawRect(0, 0, left, height, paint);
-            canvas.drawRect(right, 0, width, height, paint);
-
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(2));
-            paint.setColor(0xCCFFFFFF);
-            canvas.drawRect(left + dp(1), dp(64), right - dp(1), height - dp(64), paint);
-
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xEE071018);
-            canvas.drawRoundRect(left + dp(8), dp(70), right - dp(8), dp(100),
-                    dp(8), dp(8), paint);
-            paint.setColor(WHITE);
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(dp(11));
-            paint.setTypeface(android.graphics.Typeface.create(
-                    android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD));
-            canvas.drawText("ENCUADRE VERTICAL 9:16", (left + right) / 2f, dp(89), paint);
+            paint.setStrokeWidth(dp(1));
+            paint.setColor(0xCC73E3C6);
+            float top = dp(62);
+            float bottom = Math.max(top, height - dp(62));
+            canvas.drawLine(left, top, left, bottom, paint);
+            canvas.drawLine(right, top, right, bottom, paint);
         }
     }
 

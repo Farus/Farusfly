@@ -33,11 +33,10 @@ import java.util.Locale;
 
 /** FarusFly offline prototype: local microphone, video preview, safe simulator. No DJI control. */
 public class MainActivity extends Activity {
-    private static final int MIC_PERMISSION=100, PICK_VIDEO=101, DJI_LOCATION_PERMISSION=102, VIDEO_MIC_PERMISSION=103;
+    private static final int MIC_PERMISSION=100, PICK_VIDEO=101, DJI_LOCATION_PERMISSION=102;
     private static final String USB_PERMISSION = "cl.farus.farusfly.USB_PERMISSION";
     private UsbManager usbManager;
     private DjiDiagnostics diagnostics;
-    private Button activateCamera;
     private boolean djiConnected;
     private boolean usbPermissionPending;
     private final BroadcastReceiver usbPermissionReceiver = new BroadcastReceiver() {
@@ -56,10 +55,7 @@ public class MainActivity extends Activity {
     };
     private MediaRecorder recorder;
     private TextView status, connectionStatus, videoLabel;
-    private Button recordButton, recordVideoButton, shareVideoButton;
-    private TextView videoRecordingStatus;
-    private FlightClipRecorder clipRecorder;
-    private Uri lastVideo;
+    private Button recordButton;
     private VideoView videoView;
     private TextureView djiPreview;
     private DjiVideoPreview djiVideo;
@@ -84,8 +80,8 @@ public class MainActivity extends Activity {
         diagnostics = new DjiDiagnostics(this);
         String interruption = diagnostics.previousInterruption();
         if (interruption != null) label(root, interruption, 14, 0xFFFFCA66);
-        label(root,"DJI Mini 2 · IA visual · Audio y video local",15,0xFF8BE0CB);
-        button(root, "Abrir vista horizontal tipo DJI Fly", v ->
+        label(root,"DJI Mini 2 · vista en vivo automática · audio ambiente",15,0xFF8BE0CB);
+        button(root, "Reintentar pantalla de vuelo", v ->
                 startActivity(new Intent(this, DjiFlyActivity.class)));
         usbManager = getSystemService(UsbManager.class);
         ContextCompat.registerReceiver(this, usbPermissionReceiver, new IntentFilter(USB_PERMISSION),
@@ -96,42 +92,20 @@ public class MainActivity extends Activity {
                 connected -> runOnUiThread(() -> {
                     if (isDestroyed() || djiConnected == connected) return;
                     djiConnected = connected;
-                    activateCamera.setEnabled(connected);
-                    if (!connected) {
-                        clipRecorder.stop();
-                        djiVideo.stop();
-                    }
                     djiVideo.setProductConnected(connected);
-                    diagnostics.record(connected ? "Mini 2 conectado; cámara sin activar"
+                    if (connected) djiVideo.start();
+                    diagnostics.record(connected ? "Mini 2 conectado; vista iniciada automáticamente"
                             : "desconexión del Mini 2");
                 }), diagnostics::record);
         button(root, "Conectar DJI Mini 2", v -> connectDji());
-        label(root,"CÁMARA DJI EN DIRECTO (solo lectura)",18,0xFF8BE0CB);
-        TextView cameraStatus = label(root, "Conecta el Mini 2 antes de activar la cámara.", 14, Color.WHITE);
-        activateCamera = button(root, "Activar vista DJI", v -> djiVideo.start());
-        activateCamera.setEnabled(false);
+        label(root,"CÁMARA DJI EN DIRECTO · INICIO AUTOMÁTICO",18,0xFF8BE0CB);
+        TextView cameraStatus = label(root, "Esperando la conexión del Mini 2. La vista se iniciará automáticamente.", 14, Color.WHITE);
         FrameLayout previewFrame=new FrameLayout(this);
         djiPreview=new TextureView(this);
         obstacleOverlay=new ObstacleOverlayView(this);
         previewFrame.addView(djiPreview,new FrameLayout.LayoutParams(-1,-1));
         previewFrame.addView(obstacleOverlay,new FrameLayout.LayoutParams(-1,-1));
         djiVideo = new DjiVideoPreview(this, djiPreview, cameraStatus::setText, diagnostics::record);
-        videoRecordingStatus = label(root, "MP4 con imagen DJI y audio del teléfono.", 15, Color.WHITE);
-        recordVideoButton = button(root, "● Grabar video y audio", v -> toggleVideoRecording());
-        shareVideoButton = button(root, "Compartir último MP4", v -> shareVideo());
-        shareVideoButton.setVisibility(View.GONE);
-        clipRecorder = new FlightClipRecorder(this, djiPreview, djiVideo::hasRecentFrame,
-                (message, result) -> {
-                    if (isDestroyed()) return;
-                    videoRecordingStatus.setText(message);
-                    recordVideoButton.setText(clipRecorder.isRecording()
-                            ? "■ Detener y guardar MP4" : "● Grabar video y audio");
-                    recordVideoButton.setEnabled(!clipRecorder.isFinishing());
-                    if (result != null) {
-                        lastVideo = result;
-                        shareVideoButton.setVisibility(View.VISIBLE);
-                    }
-                });
         TextView visionStatus = label(root, "IA detenida.", 16, Color.WHITE);
         visualGuard = new VisualObstacleGuard(djiPreview, obstacleOverlay, djiVideo::hasRecentFrame,
                 (message, alert) -> {
@@ -141,7 +115,6 @@ public class MainActivity extends Activity {
                 });
         button(root, "Iniciar alertas visuales IA", v -> visualGuard.start());
         root.addView(previewFrame, new LinearLayout.LayoutParams(-1, 520));
-        button(root, "Desactivar vista DJI", v -> { clipRecorder.stop(); visualGuard.stop(); djiVideo.stop(); });
         button(root, "Detener alertas visuales IA", v -> visualGuard.stop());
         status = label(root, "", 16, Color.WHITE);
         recordButton=button(root,"● Iniciar grabación de audio ambiente",v->{if(recording)stopAudio();else requestAudio();});
@@ -256,45 +229,10 @@ public class MainActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(request==PICK_VIDEO && result==RESULT_OK && data!=null && data.getData()!=null){
             Uri uri=data.getData();videoView.setVideoURI(uri);videoView.setTag(uri);
-            videoLabel.setText("Video local cargado. Audio y video NO están sincronizados automáticamente.");
+            videoLabel.setText("Video local cargado para reproducir.");
         }
     }
-    private void toggleVideoRecording() {
-        if (clipRecorder.isRecording()) {
-            clipRecorder.stop();
-            return;
-        }
-        if (clipRecorder.isFinishing()) return;
-        if (recording) {
-            videoRecordingStatus.setText("Detén primero la grabación de audio independiente.");
-            return;
-        }
-        if (!djiVideo.hasRecentFrame()) {
-            videoRecordingStatus.setText("Activa la vista DJI y espera a ver la imagen en directo.");
-            return;
-        }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, VIDEO_MIC_PERMISSION);
-            return;
-        }
-        clipRecorder.start();
-    }
-
-    private void shareVideo() {
-        if (lastVideo == null) return;
-        Intent intent = new Intent(Intent.ACTION_SEND);
-        intent.setType("video/mp4");
-        intent.putExtra(Intent.EXTRA_STREAM, lastVideo);
-        intent.setClipData(android.content.ClipData.newRawUri("Grabación FarusFly", lastVideo));
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        startActivity(Intent.createChooser(intent, "Compartir video FarusFly"));
-    }
-
     private void requestAudio(){
-        if (clipRecorder.isBusy()) {
-            status.setText("El micrófono está ocupado por la grabación de video.");
-            return;
-        }
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},MIC_PERMISSION);
         else startAudio();
@@ -307,9 +245,6 @@ public class MainActivity extends Activity {
             } else {
                 connectionStatus.setText("Para registrar DJI, habilita Ubicación precisa y Teléfono en los permisos de FarusFly.");
             }
-        } else if (code == VIDEO_MIC_PERMISSION) {
-            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) toggleVideoRecording();
-            else videoRecordingStatus.setText("Activa el permiso de micrófono para grabar video y audio.");
         } else if (code == MIC_PERMISSION) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startAudio();
             else status.setText("Permiso de micrófono no concedido.");
@@ -347,13 +282,11 @@ public class MainActivity extends Activity {
     }
     private void releaseRecorder(){if(recorder!=null){try{recorder.reset();}catch(Exception ignored){}recorder.release();recorder=null;}}
     @Override protected void onStop() {
-        if (clipRecorder != null) clipRecorder.stop();
         super.onStop();
     }
 
     @Override protected void onDestroy() {
         unregisterReceiver(usbPermissionReceiver);
-        if (clipRecorder != null) clipRecorder.close();
         if (visualGuard != null) visualGuard.stop();
         if (djiVideo != null) djiVideo.stop();
         if (djiConnection != null) djiConnection.close();

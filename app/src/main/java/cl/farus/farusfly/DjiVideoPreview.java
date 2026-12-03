@@ -25,6 +25,9 @@ public final class DjiVideoPreview implements TextureView.SurfaceTextureListener
     private long lastFrameAt;
     private volatile boolean receivedData;
     private final Runnable frameTimeout = this::showFrameTimeout;
+    private final Runnable attachRetry = () -> {
+        if (active && connected && feed == null) attach();
+    };
 
     public DjiVideoPreview(Context context, TextureView view, Listener listener,
                            Consumer<String> stage) {
@@ -44,12 +47,13 @@ public final class DjiVideoPreview implements TextureView.SurfaceTextureListener
     public void setProductConnected(boolean connected) {
         this.connected = connected;
         if (!connected) {
+            view.removeCallbacks(attachRetry);
             detach();
             listener.onStatus("Cámara en espera de conexión DJI.");
         } else if (active) {
             attach();
         } else {
-            listener.onStatus("Mini 2 conectado. Pulsa Activar vista DJI.");
+            listener.onStatus("Mini 2 conectado; la vista se activará automáticamente.");
         }
     }
 
@@ -69,7 +73,8 @@ public final class DjiVideoPreview implements TextureView.SurfaceTextureListener
                         ? feeder.provideTranscodedVideoFeed() : feeder.getPrimaryVideoFeed();
             }
             if (feed == null) {
-                listener.onStatus("DJI conectado, pero la cámara aún no ofrece video. Pulsa Activar vista DJI para reintentar.");
+                listener.onStatus("Cámara DJI sin canal de video; reintentando automáticamente.");
+                scheduleAttachRetry();
                 return;
             }
 
@@ -93,19 +98,27 @@ public final class DjiVideoPreview implements TextureView.SurfaceTextureListener
             view.postDelayed(frameTimeout, 8000);
         } catch (RuntimeException | LinkageError error) {
             detach();
-            listener.onStatus("Error de cámara DJI: " + error);
+            listener.onStatus("Error de cámara DJI; se reintentará automáticamente: " + error.getClass().getSimpleName());
+            scheduleAttachRetry();
         }
     }
 
     private void showFrameTimeout() {
         if (!active || rendered || feed == null) return;
         listener.onStatus(receivedData
-                ? "DJI envía video, pero el teléfono aún no muestra la imagen. Pulsa Activar vista DJI para reintentar."
-                : "DJI conectado, pero sin datos de cámara. Revisa el enlace del control con el Mini 2.");
+                ? "DJI envía video, pero falta la imagen; reconectando automáticamente."
+                : "Sin datos de cámara DJI; se reintentará mientras el Mini 2 siga conectado.");
+        detach();
+        scheduleAttachRetry();
+    }
+
+    private void scheduleAttachRetry() {
+        if (active && connected) view.postDelayed(attachRetry, 1800);
     }
 
     public void stop() {
         active = false;
+        view.removeCallbacks(attachRetry);
         detach();
         listener.onStatus("Cámara detenida.");
     }
