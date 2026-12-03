@@ -60,6 +60,7 @@ import java.util.Locale;
 public final class DjiFlyActivity extends Activity {
     private static final int DJI_PERMISSION = 201;
     private static final int VIDEO_MIC_PERMISSION = 202;
+    private static final int PICK_VERTICAL_SOURCE = 203;
     private static final String USB_PERMISSION = "cl.farus.farusfly.USB_PERMISSION";
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
@@ -80,7 +81,8 @@ public final class DjiFlyActivity extends Activity {
     private boolean aiActive;
     private boolean usbPermissionPending;
     private Uri lastVideo;
-    private TextView sdRecordButton, sdRecordStatus, mediaDownloadButton;
+    private Uri lastDjiVideo;
+    private TextView sdRecordButton, sdRecordStatus, mediaDownloadButton, verticalButton;
     private boolean sdRecording;
     private boolean cameraCommandPending;
     private boolean mediaBusy;
@@ -209,6 +211,7 @@ public final class DjiFlyActivity extends Activity {
         aiButton.setOnClickListener(view -> toggleAi());
         sdRecordButton.setOnClickListener(view -> toggleSdRecording());
         mediaDownloadButton.setOnClickListener(view -> browseSdVideos());
+        verticalButton.setOnClickListener(view -> createVerticalVideo());
         recordButton.setOnClickListener(view -> toggleVideoRecording());
         shareButton.setOnClickListener(view -> shareVideo());
 
@@ -308,46 +311,67 @@ public final class DjiFlyActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setGravity(Gravity.CENTER);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(7), dp(8), dp(7), dp(8));
+        panel.setPadding(dp(7), dp(7), dp(7), dp(7));
         panel.setBackground(roundRect(0xCC071018, dp(12), 0x334E6873));
 
-        sdRecordButton = text("●  REC 4K/30\nMICROSD", 10, 0xFFFF7777, true);
-        sdRecordButton.setGravity(Gravity.CENTER);
-        sdRecordButton.setPadding(dp(5), dp(10), dp(5), dp(10));
-        sdRecordButton.setBackground(roundRect(0xFF3A2026, dp(10), 0xFFFF7777));
-        panel.addView(sdRecordButton, new LinearLayout.LayoutParams(-1, -2));
+        TextView djiTitle = text("ORIGINAL EN EL DRON", 9, MINT, true);
+        djiTitle.setGravity(Gravity.CENTER);
+        panel.addView(djiTitle, spaced(-1, 0, 0, dp(3)));
 
-        sdRecordStatus = text("4K/30 DJI · horizontal · microSD", 9, MUTED, false);
+        sdRecordButton = text("\u25cf  GRABAR DJI\n4K/30 \u00b7 microSD", 10, 0xFFFF7777, true);
+        sdRecordButton.setGravity(Gravity.CENTER);
+        sdRecordButton.setPadding(dp(5), dp(8), dp(5), dp(8));
+        sdRecordButton.setBackground(roundRect(0xFF3A2026, dp(10), 0xFFFF7777));
+        panel.addView(sdRecordButton, toolParams());
+
+        sdRecordStatus = text("Nativo DJI \u00b7 horizontal", 8, MUTED, false);
         sdRecordStatus.setGravity(Gravity.CENTER);
-        sdRecordStatus.setPadding(dp(3), dp(4), dp(3), dp(4));
+        sdRecordStatus.setPadding(dp(2), dp(1), dp(2), dp(4));
         panel.addView(sdRecordStatus, new LinearLayout.LayoutParams(-1, -2));
 
-        mediaDownloadButton = text("VER / DESCARGAR\nVIDEOS microSD", 9, WHITE, true);
+        mediaDownloadButton = text("VER VIDEOS DJI\nmicroSD \u2192 TEL\u00c9FONO", 9, WHITE, true);
         mediaDownloadButton.setGravity(Gravity.CENTER);
-        mediaDownloadButton.setPadding(dp(4), dp(8), dp(4), dp(8));
+        mediaDownloadButton.setPadding(dp(4), dp(7), dp(4), dp(7));
         mediaDownloadButton.setBackground(roundRect(0xCC1B2A32, dp(9), 0x334E6873));
-        panel.addView(mediaDownloadButton, new LinearLayout.LayoutParams(-1, -2));
+        panel.addView(mediaDownloadButton, toolParams());
 
-        recordButton = text("●  REC LOCAL 9:16", 10, 0xFFFF7777, true);
+        verticalButton = text("ELEGIR VIDEO\nCREAR 9:16", 9, MINT, true);
+        verticalButton.setGravity(Gravity.CENTER);
+        verticalButton.setPadding(dp(4), dp(7), dp(4), dp(7));
+        verticalButton.setBackground(roundRect(0xCC16342F, dp(9), 0x6673E3C6));
+        panel.addView(verticalButton, toolParams());
+        String savedDjiUri = getSharedPreferences("farusfly_media", MODE_PRIVATE)
+                .getString("last_dji_video_uri", null);
+        if (savedDjiUri != null) {
+            lastDjiVideo = Uri.parse(savedDjiUri);
+            verticalButton.setText("CREAR 9:16\nÚLTIMO VIDEO DJI");
+        }
+
+        TextView phoneTitle = text("VISTA DEL TEL\u00c9FONO", 9, MUTED, true);
+        phoneTitle.setGravity(Gravity.CENTER);
+        phoneTitle.setPadding(0, dp(3), 0, dp(2));
+        panel.addView(phoneTitle, new LinearLayout.LayoutParams(-1, -2));
+
+        recordButton = text("\u25cf  GRABAR VISTA\nDEL M\u00d3VIL \u00b7 9:16", 9, 0xFFFF7777, true);
         recordButton.setGravity(Gravity.CENTER);
-        recordButton.setPadding(dp(8), dp(12), dp(8), dp(12));
+        recordButton.setPadding(dp(5), dp(8), dp(5), dp(8));
         recordButton.setBackground(roundRect(0xFF3A2026, dp(10), 0xFFFF7777));
-        panel.addView(recordButton, new LinearLayout.LayoutParams(-1, -2));
+        panel.addView(recordButton, toolParams());
 
-        shareButton = text("COMPARTIR", 11, WHITE, true);
+        shareButton = text("COMPARTIR VISTA", 9, WHITE, true);
         shareButton.setGravity(Gravity.CENTER);
-        shareButton.setPadding(dp(4), dp(10), dp(4), dp(10));
+        shareButton.setPadding(dp(4), dp(7), dp(4), dp(7));
         shareButton.setVisibility(View.GONE);
-        panel.addView(shareButton, new LinearLayout.LayoutParams(-1, -2));
+        panel.addView(shareButton, toolParams());
 
-        recordStatus = text("MP4 local · hasta 24 fps\nEl 4K/30 se guarda en microSD", 9, MUTED, false);
+        recordStatus = text("Vista del m\u00f3vil \u00b7 hasta 24 fps\n4K/30 original en microSD DJI", 8, MUTED, false);
         recordStatus.setGravity(Gravity.CENTER);
-        recordStatus.setPadding(dp(3), dp(8), dp(3), dp(2));
+        recordStatus.setPadding(dp(2), dp(2), dp(2), 0);
         panel.addView(recordStatus, new LinearLayout.LayoutParams(-1, -2));
 
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(126), -2,
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(154), -2,
                 Gravity.END | Gravity.CENTER_VERTICAL);
-        params.setMargins(0, dp(18), dp(10), dp(10));
+        params.setMargins(0, dp(18), dp(8), dp(10));
         root.addView(panel, params);
     }
 
@@ -377,6 +401,39 @@ public final class DjiFlyActivity extends Activity {
         root.addView(bar, params);
     }
 
+    private void createVerticalVideo() {
+        if (lastDjiVideo == null) {
+            pickVerticalSource();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Crear video vertical 9:16")
+                .setItems(new String[]{"Usar último video DJI descargado", "Elegir otro video del teléfono"},
+                        (dialog, which) -> {
+                            if (which == 0) launchVerticalExporter(lastDjiVideo);
+                            else pickVerticalSource();
+                        })
+                .setNegativeButton("CANCELAR", null)
+                .show();
+    }
+
+    private void pickVerticalSource() {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("video/*");
+        try {
+            startActivityForResult(picker, PICK_VERTICAL_SOURCE);
+        } catch (RuntimeException unavailable) {
+            setStatus("No se pudo abrir la selección de videos del teléfono.");
+        }
+    }
+
+    private void launchVerticalExporter(Uri videoUri) {
+        Intent intent = new Intent(this, VerticalExportActivity.class);
+        intent.putExtra(VerticalExportActivity.EXTRA_VIDEO_URI, videoUri.toString());
+        startActivity(intent);
+    }
+
     private void toggleFrameMode() {
         if (clipRecorder != null && clipRecorder.isBusy()) {
             setStatus("Detén y guarda el video antes de cambiar el encuadre.");
@@ -390,7 +447,7 @@ public final class DjiFlyActivity extends Activity {
     }
 
     private String recordButtonLabel() {
-        return "●  REC LOCAL " + (portraitComposition ? "9:16" : "16:9");
+        return "\u25cf  GRABAR VISTA\nDEL M\u00d3VIL \u00b7 " + (portraitComposition ? "9:16" : "16:9");
     }
 
     private void updateFrameModeUi() {
@@ -406,8 +463,8 @@ public final class DjiFlyActivity extends Activity {
         }
         if (recordStatus != null && (clipRecorder == null || !clipRecorder.isBusy())) {
             recordStatus.setText(portraitComposition
-                    ? "Local 9:16 · hasta 24 fps\nEl 4K/30 se guarda en microSD"
-                    : "Local 16:9 · hasta 24 fps\nEl 4K/30 se guarda en microSD");
+                    ? "Vista del m\u00f3vil 9:16 \u00b7 hasta 24 fps\n4K/30 original en microSD DJI"
+                    : "Vista del m\u00f3vil 16:9 \u00b7 hasta 24 fps\n4K/30 original en microSD DJI");
         }
         if (frameHint != null) {
             frameHint.setText(portraitComposition
@@ -571,7 +628,7 @@ public final class DjiFlyActivity extends Activity {
                             cameraCommandPending = false;
                             if (recordError == null) {
                                 sdRecording = true;
-                                sdRecordStatus.setText("Grabando 4K/30 · microSD DJI");
+                                sdRecordStatus.setText("Grabando original 4K/30 en microSD DJI");
                                 setStatus("Grabación nativa 4K/30 iniciada en la microSD. El encuadre se guarda horizontal.");
                             }
                             updateSdControls();
@@ -601,8 +658,8 @@ public final class DjiFlyActivity extends Activity {
                 cameraCommandPending = false;
                 if (error == null) {
                     sdRecording = false;
-                    sdRecordStatus.setText("Video 4K/30 guardado en la microSD");
-                    setStatus("Grabación 4K/30 detenida. Pulsa VIDEOS microSD para descargarla al teléfono.");
+                    sdRecordStatus.setText("Original guardado en microSD · pulsa VER VIDEOS DJI");
+                    setStatus("Grabación 4K/30 detenida. Pulsa VER VIDEOS DJI para copiar el original al teléfono.");
                 } else {
                     showResult("Detener grabación 4K/30", error);
                 }
@@ -623,12 +680,16 @@ public final class DjiFlyActivity extends Activity {
 
     private void updateSdControls() {
         if (sdRecordButton != null) {
-            sdRecordButton.setText(cameraCommandPending ? "ESPERANDO\nDJI"
-                    : sdRecording ? "■  DETENER\n4K/30" : "●  REC 4K/30\nMICROSD");
+            sdRecordButton.setText(cameraCommandPending ? "ESPERANDO DJI"
+                    : sdRecording ? "\u25a0  DETENER GRABACI\u00d3N\n4K/30"
+                    : "\u25cf  GRABAR DJI\n4K/30 \u00b7 microSD");
             sdRecordButton.setEnabled(!cameraCommandPending && !mediaBusy);
         }
         if (mediaDownloadButton != null) {
             mediaDownloadButton.setEnabled(!cameraCommandPending && !mediaBusy && !sdRecording);
+        }
+        if (verticalButton != null) {
+            verticalButton.setEnabled(!cameraCommandPending && !mediaBusy && !sdRecording);
         }
     }
 
@@ -851,19 +912,21 @@ public final class DjiFlyActivity extends Activity {
                                 setStatus("No se pudo guardar el video en el teléfono: " + failureMessage);
                                 return;
                             }
+                            lastDjiVideo = savedUri;
+                            getSharedPreferences("farusfly_media", MODE_PRIVATE).edit()
+                                    .putString("last_dji_video_uri", savedUri.toString()).apply();
+                            verticalButton.setVisibility(View.VISIBLE);
+                            verticalButton.setText("CREAR 9:16\nÚLTIMO VIDEO DJI");
                             sdRecordStatus.setText(savedInGallery
-                                    ? "Video DJI guardado en Galería · original 4K"
-                                    : "Video 4K descargado · disponible desde FarusFly");
-                            setStatus(savedInGallery
-                                    ? "Video original descargado en Galería → FarusFly."
-                                    : "No se copió a Galería; el video original queda disponible desde FarusFly.");
+                                    ? "Original 4K disponible en Galer\u00eda"
+                                    : "Original 4K guardado en FarusFly");
+                            setStatus("Paso 1 listo: el original DJI est\u00e1 en el tel\u00e9fono. Ahora puedes crear la versi\u00f3n vertical.");
                             new AlertDialog.Builder(DjiFlyActivity.this)
-                                    .setTitle("Video descargado")
-                                    .setMessage(savedInGallery
-                                            ? "El archivo original quedó en Galería → FarusFly."
-                                            : "El archivo original quedó en FarusFly y puedes reproducirlo o compartirlo.")
+                                    .setTitle("Original DJI 4K guardado")
+                                    .setMessage("El video original qued\u00f3 intacto.\n\nSiguiente paso: recorta a 9:16 y exporta una copia vertical 2160 \u00d7 3840 reescalada.")
                                     .setNegativeButton("CERRAR", null)
-                                    .setPositiveButton("REPRODUCIR", (dialog, which) -> openDownloadedVideo(savedUri))
+                                    .setNeutralButton("REPRODUCIR", (dialog, which) -> openDownloadedVideo(savedUri))
+                                    .setPositiveButton("CREAR 9:16", (dialog, which) -> createVerticalVideo())
                                     .show();
                         });
                     }, "FarusFly-media-copy").start();
@@ -964,6 +1027,22 @@ public final class DjiFlyActivity extends Activity {
         intent.setClipData(android.content.ClipData.newRawUri("Grabación FarusFly", lastVideo));
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         startActivity(Intent.createChooser(intent, "Compartir video FarusFly"));
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PICK_VERTICAL_SOURCE || resultCode != RESULT_OK || data == null
+                || data.getData() == null) return;
+        Uri selected = data.getData();
+        try {
+            int flags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
+            if (flags != 0) getContentResolver().takePersistableUriPermission(selected, flags);
+        } catch (SecurityException ignored) { }
+        lastDjiVideo = selected;
+        getSharedPreferences("farusfly_media", MODE_PRIVATE).edit()
+                .putString("last_dji_video_uri", selected.toString()).apply();
+        verticalButton.setText("CREAR 9:16\nÚLTIMO VIDEO DJI");
+        launchVerticalExporter(selected);
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
