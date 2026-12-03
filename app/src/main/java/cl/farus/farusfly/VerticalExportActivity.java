@@ -203,7 +203,7 @@ public final class VerticalExportActivity extends Activity {
         } catch (RuntimeException failure) {
             status.setText("No se pudo leer la vista previa. Revisa que el video siga disponible.");
         } finally {
-            try { retriever.release(); } catch (RuntimeException ignored) { }
+            try { retriever.release(); } catch (IOException | RuntimeException ignored) { }
         }
     }
 
