@@ -15,6 +15,7 @@ import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.BooleanSupplier;
 
 /** Experimental on-device visual detections; this class never controls aircraft flight. */
@@ -46,6 +47,7 @@ public final class VisualObstacleGuard {
             ObjectDetectorOptions options = new ObjectDetectorOptions.Builder()
                     .setDetectorMode(ObjectDetectorOptions.STREAM_MODE)
                     .enableMultipleObjects()
+                    .enableClassification()
                     .build();
             detector = ObjectDetection.getClient(options);
         } catch (RuntimeException error) {
@@ -115,13 +117,17 @@ public final class VisualObstacleGuard {
 
     private void showDetections(List<DetectedObject> objects, int width, int height) {
         List<ObstacleOverlayView.Detection> detections = new ArrayList<>();
+        float largestObjectHeight = 0f;
         for (DetectedObject object : objects) {
             Rect box = object.getBoundingBox();
             RectF normalized = new RectF(box.left / (float) width, box.top / (float) height,
                     box.right / (float) width, box.bottom / (float) height);
             if (!normalized.intersect(0f, 0f, 1f, 1f)) continue;
+            largestObjectHeight = Math.max(largestObjectHeight, normalized.height());
             Integer trackingId = object.getTrackingId();
-            String tag = trackingId == null ? "OBJ" : "ID " + trackingId;
+            String label = object.getLabels().isEmpty() ? "OBJETO" : object.getLabels().get(0).getText();
+            String tag = trackingId == null ? label : label + " #" + trackingId;
+            tag += String.format(Locale.ROOT, " · alto %.0f%%", normalized.height() * 100f);
             detections.add(new ObstacleOverlayView.Detection(normalized, tag));
         }
         boolean alert = overlay.setDetections(detections, true);
@@ -129,6 +135,14 @@ public final class VisualObstacleGuard {
         String result = alert ? "ALERTA VISUAL: objeto detectado en la zona central."
                 : detections.isEmpty() ? "Sin objetos detectados."
                 : "Seguimiento visual activo · objetos: " + detections.size() + ".";
+        if (!detections.isEmpty()) {
+            float apparentHeightPercent = largestObjectHeight * 100f;
+            String relativeRange = apparentHeightPercent >= 38f ? "próximo en imagen"
+                    : apparentHeightPercent >= 15f ? "distancia media en imagen" : "lejano en imagen";
+            result += String.format(Locale.ROOT,
+                    " Rango relativo: %s (%.0f%% de alto; no equivale a metros).",
+                    relativeRange, apparentHeightPercent);
+        }
         status.onStatus(result + " Imágenes analizadas: " + framesAnalyzed, alert);
     }
 

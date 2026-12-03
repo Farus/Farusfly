@@ -1,4 +1,4 @@
-# FarusFly AI 0.9.12 - Centro DJI + herramientas FarusFly
+# FarusFly AI 0.9.13 - Centro DJI + herramientas FarusFly
 
 Aplicación Android para DJI Mini 2 basada en DJI Mobile SDK V4.18. El Centro de Vuelo reúne funciones accesibles del controlador, cámara y sensores DJI, junto con herramientas creativas y análisis visual experimental de FarusFly.
 
@@ -21,8 +21,8 @@ El piloto sigue siendo responsable de revisar punto de origen, altura RTH, obst�
 ## Herramientas FarusFly
 
 - El APK abre directamente la pantalla de vuelo. Al conectar el Mini 2, activa la vista DJI automáticamente y reintenta si tarda en llegar el video.
-- La vista de cámara mantiene siempre la imagen DJI completa para pilotar con el RC-N1; dos líneas finas marcan el área central que quedará en el video 9:16.
-- IA visual local experimental con cajas finas e IDs de seguimiento cuando están disponibles.
+- La vista DJI conserva toda la imagen; el botón pequeño 9:16 muestra u oculta las dos líneas guía del recorte vertical.
+- IA local experimental: detecta y etiqueta objetos, muestra IDs y un rango visual relativo por tamaño en pantalla, y emite una alarma sonora al entrar en la zona central. El rango no son metros ni sirve para evitar choques.
 - Se quitó la grabación de la vista del teléfono. La grabación nativa DJI sigue disponible en 4K/30 y guarda el original en la microSD.
 - Studio con simulador GPS local, perfiles para bici/moto, Reverse Reveal AI y ejemplos de QuickShots.
 
@@ -32,11 +32,11 @@ Los perfiles y simulaciones no envían órdenes de vuelo. La alerta IA no estima
 
 DJI no admite misiones Waypoint del SDK V4 para Mini 2; por eso GPX se usa para ver y revisar la ruta. DJI indica que el Mini 2 no admite evitación de obstáculos ni seguimiento visual automático de sujetos; su visión inferior sirve para posicionamiento, no para detectar obstáculos por delante o a los lados. QuickShots propios de DJI no se inician desde FarusFly.
 
-La imagen en vivo nunca se recorta: dos guías finas delimitan el encuadre central 9:16. Para conservar la máxima calidad, GRABAR DJI configura NTSC y 3840×2160/30 en la cámara del Mini 2 y guarda el original horizontal en microSD. Después, CREAR VIDEO VERTICAL permite ajustar ese archivo y exportar una copia 9:16 reescalada.
+La imagen en vivo nunca se recorta: las guías 9:16 se pueden mostrar u ocultar con un botón. La grabación nativa DJI usa la cámara en modo video, solicita 3840×2160/30 y guarda el original horizontal en microSD; CREAR VIDEO VERTICAL permite ajustar y exportar una copia 9:16 reescalada.
 
 ## Compilación y estado
 
-Versión candidata 0.9.12 (versionCode 30). GitHub Actions ejecuta pruebas unitarias, incluido el cálculo del recorte 9:16, y compila un APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI no demuestra que la conexión, cámara, exportación 4K vertical o controles funcionen en el Honor 400 Pro y el Mini 2; esa validación requiere el equipo físico.
+Versión candidata 0.9.13 (versionCode 31). GitHub Actions ejecuta pruebas unitarias, incluido el cálculo del recorte 9:16, y compila un APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI no demuestra que la conexión, cámara, exportación 4K vertical o controles funcionen en el Honor 400 Pro y el Mini 2; esa validación requiere el equipo físico.
 
 La clave DJI se configura en CI como secreto `DJI_APP_KEY`; no la añadas al código ni a commits.
 
