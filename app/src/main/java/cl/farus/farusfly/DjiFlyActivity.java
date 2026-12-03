@@ -926,7 +926,7 @@ public final class DjiFlyActivity extends Activity {
                                     .setMessage("El video original qued\u00f3 intacto.\n\nSiguiente paso: recorta a 9:16 y exporta una copia vertical 2160 \u00d7 3840 reescalada.")
                                     .setNegativeButton("CERRAR", null)
                                     .setNeutralButton("REPRODUCIR", (dialog, which) -> openDownloadedVideo(savedUri))
-                                    .setPositiveButton("CREAR 9:16", (dialog, which) -> createVerticalVideo())
+                                    .setPositiveButton("CREAR 9:16", (dialog, which) -> launchVerticalExporter(savedUri))
                                     .show();
                         });
                     }, "FarusFly-media-copy").start();
