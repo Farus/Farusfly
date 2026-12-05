@@ -658,7 +658,7 @@ public final class DjiFlyActivity extends Activity {
                     camera.setShootPhotoMode(SettingsDefinitions.ShootPhotoMode.SINGLE, photoModeError -> {
                         if (photoModeError != null) { showPhotoCaptureFailure("No se pudo preparar el disparo", photoModeError); return; }
                         try {
-                            camera.startShootPhoto(SettingsDefinitions.ShootPhotoMode.SINGLE, photoError ->
+                            camera.startShootPhoto(photoError ->
                                     uiHandler.post(() -> {
                                         if (isDestroyed()) return;
                                         cameraCommandPending = false;
@@ -693,7 +693,7 @@ public final class DjiFlyActivity extends Activity {
             cameraCommandPending = false;
             updateSdControls();
             String detail = error instanceof DJIError ? safeDjiMessage((DJIError) error)
-                    : error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage());
+                    : error.getClass().getSimpleName() + ": " + String.valueOf(error);
             setStatus(title + ": " + detail);
             new AlertDialog.Builder(this)
                     .setTitle(title)
