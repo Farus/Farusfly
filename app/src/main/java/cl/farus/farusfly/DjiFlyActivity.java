@@ -13,6 +13,7 @@ import android.content.ContentValues;
 import android.content.pm.PackageManager;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
+import android.media.MediaMetadataRetriever;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -48,6 +49,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
@@ -56,6 +58,9 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 import dji.common.camera.ResolutionAndFrameRate;
 import dji.common.camera.SettingsDefinitions;
 import dji.common.error.DJIError;
@@ -100,6 +105,14 @@ public final class DjiFlyActivity extends Activity {
     private TextView sdRecordButton, sdRecordStatus, mediaDownloadButton, verticalButton;
     private TextView cameraModeButton;
     private boolean photoCaptureMode;
+    private boolean frameCaptureMode;
+    private boolean frameCapturePending;
+    private final AtomicLong photoFrameRequest = new AtomicLong();
+    private final ExecutorService photoFrameExecutor = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "FarusFly-microSD-frame");
+        thread.setDaemon(true);
+        return thread;
+    });
     private final AmbientAudioCapture ambientAudioCapture = new AmbientAudioCapture();
     private AmbientAudioCapture.Session pendingAudioSession;
     private boolean ambientAudioEnabled = true;
@@ -352,7 +365,7 @@ public final class DjiFlyActivity extends Activity {
         cameraModeButton.setGravity(Gravity.CENTER);
         cameraModeButton.setPadding(dp(4), dp(2), dp(4), dp(2));
         cameraModeButton.setMinHeight(dp(22));
-        cameraModeButton.setContentDescription("Elegir modo de cámara: vídeo o fotografía");
+        cameraModeButton.setContentDescription("Elegir video 4K, fotografía DJI o fotograma de video microSD");
         cameraModeButton.setBackground(roundRect(0xCC1B2A32, dp(6), 0x334E6873));
         LinearLayout.LayoutParams modeParams = new LinearLayout.LayoutParams(-2, -2);
         modeParams.gravity = Gravity.CENTER_HORIZONTAL;
@@ -601,34 +614,327 @@ public final class DjiFlyActivity extends Activity {
         if (cameraCommandPending || mediaBusy || sdRecording) return;
         PopupMenu menu = new PopupMenu(this, cameraModeButton);
         menu.getMenu().setGroupCheckable(0, true, true);
-        menu.getMenu().add(0, 0, 0, "Vídeo 4K/30").setChecked(!photoCaptureMode);
-        menu.getMenu().add(0, 1, 1, "Fotografía").setChecked(photoCaptureMode);
-        menu.setOnMenuItemClickListener(item -> setCaptureMode(item.getItemId() == 1));
+        menu.getMenu().add(0, 0, 0, "Vídeo 4K/30")
+                .setChecked(!photoCaptureMode && !frameCaptureMode);
+        menu.getMenu().add(0, 1, 1, "Fotografía DJI · microSD").setChecked(photoCaptureMode);
+        menu.getMenu().add(0, 2, 2, "Fotograma de video · microSD").setChecked(frameCaptureMode);
+        menu.setOnMenuItemClickListener(item -> setCaptureMode(item.getItemId()));
         menu.show();
     }
 
-    private boolean setCaptureMode(boolean photoMode) {
-        if (cameraCommandPending || mediaBusy || sdRecording) return false;
-        photoCaptureMode = photoMode;
-        cameraModeButton.setText(photoMode ? "FOTO ▾" : "VÍDEO ▾");
-        sdRecordStatus.setText(photoMode
-                ? "Foto: usa DJI Fly"
-                : "VIDEO 4K/30");
+    private boolean setCaptureMode(int mode) {
+        if (cameraCommandPending || mediaBusy || sdRecording || mode < 0 || mode > 2) return false;
+        photoCaptureMode = mode == 1;
+        frameCaptureMode = mode == 2;
+        cameraModeButton.setText(photoCaptureMode ? "FOTO ▾" : frameCaptureMode ? "FOTOGR. ▾" : "VÍDEO ▾");
+        sdRecordStatus.setText(photoCaptureMode ? "FOTO · microSD DJI"
+                : frameCaptureMode ? "FOTOGRAMA · microSD" : "VIDEO 4K/30");
         updateSdControls();
-        setStatus(photoMode
-                ? "Modo Foto seleccionado. El Mini 2 no admite disparo desde FarusFly con Mobile SDK V4."
-                : "Modo Vídeo seleccionado. El botón principal graba 4K/30 en la microSD.");
+        setStatus(photoCaptureMode
+                ? "Modo Foto DJI: el botón circular solicita una toma fija y la guarda en la microSD."
+                : frameCaptureMode
+                        ? "Fotograma: elige un video de la microSD y guarda el instante seleccionado como JPEG."
+                        : "Modo Vídeo seleccionado. El botón circular graba 4K/30 en la microSD.");
         return true;
     }
 
     private void takeDjiPhoto() {
         if (cameraCommandPending || mediaBusy || sdRecording) return;
-        sdRecordStatus.setText("Foto: usa DJI Fly");
+        Aircraft aircraft = connectedAircraft();
+        Camera camera = aircraft == null ? null : aircraft.getCamera();
+        if (camera == null) {
+            showMediaNotice("Cámara DJI no disponible",
+                    "Conecta el RC-N1, enciende el Mini 2 y espera el indicador CONECTADO antes de tomar la foto.");
+            return;
+        }
+        cameraCommandPending = true;
+        sdRecordStatus.setText("PREPARANDO FOTO DJI…");
         updateSdControls();
-        showMediaNotice("Fotografía no compatible desde FarusFly",
-                "DJI Mobile SDK V4 no admite iniciar la captura de fotos en el Mini 2 desde una aplicación. "
-                        + "FarusFly no enviará el comando rechazado ni marcará una foto como guardada. "
-                        + "Para tomar fotografías, abre DJI Fly; puedes volver a FarusFly para grabar video 4K/30.");
+        setStatus("Cambiando la cámara a Foto y solicitando una toma única en la microSD…");
+        try {
+            camera.setMode(SettingsDefinitions.CameraMode.SHOOT_PHOTO, modeError -> {
+                if (modeError != null) { showPhotoCaptureFailure("No se pudo activar el modo Foto", modeError); return; }
+                try {
+                    camera.setShootPhotoMode(SettingsDefinitions.ShootPhotoMode.SINGLE, photoModeError -> {
+                        if (photoModeError != null) { showPhotoCaptureFailure("No se pudo preparar el disparo", photoModeError); return; }
+                        try {
+                            camera.startShootPhoto(SettingsDefinitions.ShootPhotoMode.SINGLE, photoError ->
+                                    uiHandler.post(() -> {
+                                        if (isDestroyed()) return;
+                                        cameraCommandPending = false;
+                                        updateSdControls();
+                                        if (photoError == null) {
+                                            sdRecordStatus.setText("FOTO DJI · microSD");
+                                            setStatus("DJI aceptó la foto fija. Revisa el archivo de la microSD en la galería DJI.");
+                                        } else {
+                                            showPhotoCaptureFailureOnUi("El Mini 2 rechazó la foto", photoError);
+                                        }
+                                    }));
+                        } catch (RuntimeException | LinkageError error) {
+                            showPhotoCaptureFailureOnUi("No se pudo enviar el disparo", error);
+                        }
+                    });
+                } catch (RuntimeException | LinkageError error) {
+                    showPhotoCaptureFailureOnUi("No se pudo preparar el modo Foto", error);
+                }
+            });
+        } catch (RuntimeException | LinkageError error) {
+            showPhotoCaptureFailureOnUi("No se pudo activar el modo Foto", error);
+        }
+    }
+
+    private void showPhotoCaptureFailure(String title, DJIError error) {
+        showPhotoCaptureFailureOnUi(title, error);
+    }
+
+    private void showPhotoCaptureFailureOnUi(String title, Object error) {
+        uiHandler.post(() -> {
+            if (isDestroyed()) return;
+            cameraCommandPending = false;
+            updateSdControls();
+            String detail = error instanceof DJIError ? safeDjiMessage((DJIError) error)
+                    : error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage());
+            setStatus(title + ": " + detail);
+            new AlertDialog.Builder(this)
+                    .setTitle(title)
+                    .setMessage(detail + "\n\nFarusFly solicitó una foto fija al Mini 2. "
+                            + "Si el firmware la rechaza, puedes guardar un fotograma de un video de la microSD.")
+                    .setNegativeButton("CERRAR", null)
+                    .setPositiveButton("FOTOGRAMA microSD", (dialog, which) -> {
+                        setCaptureMode(2);
+                        takeSdVideoFrame();
+                    })
+                    .show();
+        });
+    }
+
+    private void takeSdVideoFrame() {
+        if (cameraCommandPending || mediaBusy || sdRecording) return;
+        frameCapturePending = true;
+        sdRecordStatus.setText("FOTOGRAMA · microSD");
+        setStatus("Elige un video original de la microSD y selecciona el instante del JPEG.");
+        browseSdVideos();
+        if (!mediaBusy) frameCapturePending = false;
+    }
+
+    private void showPhotoFramePicker(Uri videoUri) {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(14), dp(8), dp(14), dp(4));
+        ImageView previewImage = new ImageView(this);
+        previewImage.setBackgroundColor(Color.BLACK);
+        previewImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        content.addView(previewImage, new LinearLayout.LayoutParams(-1, dp(210)));
+        TextView timeLabel = text("Leyendo duración…", 12, WHITE, true);
+        timeLabel.setGravity(Gravity.CENTER);
+        content.addView(timeLabel, spaced(0, dp(5), 0, dp(2)));
+        SeekBar seek = new SeekBar(this);
+        seek.setMax(1000);
+        seek.setEnabled(false);
+        content.addView(seek, new LinearLayout.LayoutParams(-1, -2));
+        TextView hint = text("Fotograma del video original; no es una foto fija del sensor.", 10, MUTED, false);
+        hint.setGravity(Gravity.CENTER);
+        content.addView(hint, spaced(0, dp(2), 0, dp(3)));
+
+        AtomicLong durationMs = new AtomicLong();
+        AtomicLong selectedMs = new AtomicLong();
+        long pickerToken = photoFrameRequest.incrementAndGet();
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Fotograma desde microSD")
+                .setView(content)
+                .setNegativeButton("CERRAR", null)
+                .setPositiveButton("GUARDAR JPEG", null)
+                .create();
+        dialog.setOnShowListener(ignored -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+                long instant = selectedMs.get();
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                hint.setText("Guardando JPEG a resolución del video…");
+                photoFrameExecutor.execute(() -> {
+                    Bitmap frame = null;
+                    Uri saved = null;
+                    String failure = null;
+                    try {
+                        frame = decodePhotoFrame(videoUri, instant, true);
+                        saved = savePhotoFrame(frame);
+                    } catch (IOException | RuntimeException error) {
+                        failure = error.getMessage() == null
+                                ? error.getClass().getSimpleName() : error.getMessage();
+                    } finally {
+                        if (frame != null && !frame.isRecycled()) frame.recycle();
+                    }
+                    final Uri savedUri = saved;
+                    final String errorText = failure;
+                    uiHandler.post(() -> {
+                        if (isDestroyed() || !dialog.isShowing()) return;
+                        if (savedUri == null) {
+                            hint.setText("No se pudo guardar: " + String.valueOf(errorText));
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                            return;
+                        }
+                        hint.setText("JPEG guardado en Pictures/FarusFly. El original no se modificó.");
+                        sdRecordStatus.setText("FOTOGRAMA JPEG · GUARDADO");
+                        setStatus("Fotograma guardado en Pictures/FarusFly desde el video de la microSD.");
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                    });
+                });
+            });
+        });
+        dialog.setOnDismissListener(ignored -> {
+            photoFrameRequest.incrementAndGet();
+            Object shown = previewImage.getTag();
+            if (shown instanceof Bitmap && !((Bitmap) shown).isRecycled()) {
+                ((Bitmap) shown).recycle();
+            }
+            previewImage.setImageDrawable(null);
+        });
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                long duration = durationMs.get();
+                if (duration <= 0L) return;
+                long instant = duration * progress / bar.getMax();
+                selectedMs.set(instant);
+                timeLabel.setText(formatPhotoTime(instant) + " / " + formatPhotoTime(duration));
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                loadPhotoFramePreview(videoUri, selectedMs.get(), dialog, pickerToken, previewImage, hint);
+            }
+        });
+        dialog.show();
+
+        photoFrameExecutor.execute(() -> {
+            long duration = 0L;
+            String failure = null;
+            try {
+                MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+                try {
+                    retriever.setDataSource(getApplicationContext(), videoUri);
+                    String text = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                    duration = text == null ? 0L : Long.parseLong(text);
+                } finally {
+                    try { retriever.release(); } catch (RuntimeException ignored) { }
+                }
+                if (duration <= 0L) throw new IOException("duración vacía");
+            } catch (IOException | RuntimeException error) {
+                failure = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+            }
+            final long clipDuration = duration;
+            final String errorText = failure;
+            uiHandler.post(() -> {
+                if (isDestroyed() || !dialog.isShowing() || photoFrameRequest.get() != pickerToken) return;
+                if (clipDuration <= 0L) {
+                    timeLabel.setText("No se pudo leer el video.");
+                    hint.setText("Elige un MP4 o MOV válido. " + String.valueOf(errorText));
+                    return;
+                }
+                durationMs.set(clipDuration);
+                seek.setEnabled(true);
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                timeLabel.setText(formatPhotoTime(0L) + " / " + formatPhotoTime(clipDuration));
+                loadPhotoFramePreview(videoUri, 0L, dialog, pickerToken, previewImage, hint);
+            });
+        });
+    }
+
+    private void loadPhotoFramePreview(Uri videoUri, long instantMs, AlertDialog dialog, long pickerToken,
+                                       ImageView target, TextView hint) {
+        long request = photoFrameRequest.incrementAndGet();
+        photoFrameExecutor.execute(() -> {
+            Bitmap frame = null;
+            String failure = null;
+            try { frame = decodePhotoFrame(videoUri, instantMs, false); }
+            catch (IOException | RuntimeException error) {
+                failure = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+            }
+            final Bitmap decoded = frame;
+            final String errorText = failure;
+            uiHandler.post(() -> {
+                if (decoded == null || isDestroyed() || !dialog.isShowing()
+                        || photoFrameRequest.get() != request || request <= pickerToken) {
+                    if (decoded != null && !decoded.isRecycled()) decoded.recycle();
+                    if (decoded == null && dialog.isShowing() && !isDestroyed()) {
+                        hint.setText("No se pudo mostrar este fotograma: " + String.valueOf(errorText));
+                    }
+                    return;
+                }
+                Object old = target.getTag();
+                if (old instanceof Bitmap && !((Bitmap) old).isRecycled()) ((Bitmap) old).recycle();
+                target.setTag(decoded);
+                target.setImageBitmap(decoded);
+                hint.setText("Vista previa · " + formatPhotoTime(instantMs)
+                        + ". Al guardar se usa el tamaño completo.");
+            });
+        });
+    }
+
+    private Bitmap decodePhotoFrame(Uri videoUri, long instantMs, boolean fullSize) throws IOException {
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        Bitmap frame = null;
+        try {
+            retriever.setDataSource(getApplicationContext(), videoUri);
+            long timeUs = Math.max(0L, instantMs) * 1000L;
+            if (!fullSize && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                frame = retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, 960, 540);
+            } else {
+                frame = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST);
+            }
+        } catch (RuntimeException error) {
+            throw new IOException("Android no pudo decodificar el fotograma.", error);
+        } finally {
+            try { retriever.release(); } catch (RuntimeException ignored) { }
+        }
+        if (frame == null) throw new IOException("No se encontró ese fotograma.");
+        if (!fullSize && Math.max(frame.getWidth(), frame.getHeight()) > 960) {
+            float scale = 960f / Math.max(frame.getWidth(), frame.getHeight());
+            Bitmap scaled = Bitmap.createScaledBitmap(frame,
+                    Math.max(1, Math.round(frame.getWidth() * scale)),
+                    Math.max(1, Math.round(frame.getHeight() * scale)), true);
+            if (scaled != frame) frame.recycle();
+            return scaled;
+        }
+        return frame;
+    }
+
+    private Uri savePhotoFrame(Bitmap bitmap) throws IOException {
+        if (Build.VERSION.SDK_INT < 29) {
+            File pictures = new File(getExternalFilesDir(Environment.DIRECTORY_PICTURES), "FarusFly");
+            if (!pictures.exists() && !pictures.mkdirs()) throw new IOException("No se pudo crear Pictures/FarusFly.");
+            File image = new File(pictures, "FarusFly_Frame_" + System.currentTimeMillis() + ".jpg");
+            try (FileOutputStream output = new FileOutputStream(image)) {
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, output)) throw new IOException("Falló JPEG.");
+            }
+            return FileProvider.getUriForFile(this, getPackageName() + ".provider", image);
+        }
+        ContentResolver resolver = getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Images.Media.DISPLAY_NAME, "FarusFly_Frame_" + System.currentTimeMillis() + ".jpg");
+        values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+        values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/FarusFly");
+        values.put(MediaStore.Images.Media.IS_PENDING, 1);
+        Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) throw new IOException("Galería no disponible.");
+        boolean published = false;
+        try {
+            try (OutputStream output = resolver.openOutputStream(uri, "w")) {
+                if (output == null || !bitmap.compress(Bitmap.CompressFormat.JPEG, 95, output)) {
+                    throw new IOException("No se pudo guardar el JPEG.");
+                }
+            }
+            ContentValues ready = new ContentValues();
+            ready.put(MediaStore.Images.Media.IS_PENDING, 0);
+            if (resolver.update(uri, ready, null, null) < 1) throw new IOException("No se publicó el JPEG.");
+            published = true;
+            return uri;
+        } finally {
+            if (!published) resolver.delete(uri, null, null);
+        }
+    }
+
+    private String formatPhotoTime(long timeMs) {
+        long seconds = Math.max(0L, timeMs) / 1000L;
+        return String.format(Locale.ROOT, "%02d:%02d", seconds / 60L, seconds % 60L);
     }
 
     private boolean hasAudioPermission() {
@@ -727,10 +1033,8 @@ public final class DjiFlyActivity extends Activity {
     }
 
     private void toggleSdRecording() {
-        if (photoCaptureMode) {
-            takeDjiPhoto();
-            return;
-        }
+        if (photoCaptureMode) { takeDjiPhoto(); return; }
+        if (frameCaptureMode) { takeSdVideoFrame(); return; }
         if (cameraCommandPending || mediaBusy) return;
         if (sdRecording) {
             stopSdRecording();
@@ -926,7 +1230,7 @@ public final class DjiFlyActivity extends Activity {
     }
     private void updateSdControls() {
         if (sdRecordButton != null) {
-            boolean photoShutter = photoCaptureMode && !sdRecording;
+            boolean photoShutter = (photoCaptureMode || frameCaptureMode) && !sdRecording;
             sdRecordButton.setText(cameraCommandPending ? "…"
                     : sdRecording ? "■" : "●");
             sdRecordButton.setTextColor(photoShutter ? 0xFF26343A : 0xFFFF7777);
@@ -937,7 +1241,8 @@ public final class DjiFlyActivity extends Activity {
             sdRecordButton.setBackground(shutterBackground);
             sdRecordButton.setContentDescription(cameraCommandPending ? "Esperando a la cámara DJI"
                     : sdRecording ? "Detener grabación 4K/30"
-                    : photoCaptureMode ? "Fotografía no disponible desde FarusFly en Mini 2; abre DJI Fly"
+                    : photoCaptureMode ? "Tomar fotografía fija DJI en la microSD"
+                    : frameCaptureMode ? "Elegir un video de la microSD y guardar un fotograma JPEG"
                     : "Iniciar grabación 4K/30 en microSD");
             sdRecordButton.setEnabled(!cameraCommandPending && !mediaBusy);
         }
@@ -1246,7 +1551,8 @@ public final class DjiFlyActivity extends Activity {
         int maxHeight = Math.max(dp(180), getResources().getDisplayMetrics().heightPixels - dp(160));
         list.setLayoutParams(new ViewGroup.LayoutParams(-1, Math.min(dp(420), maxHeight)));
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Videos de la microSD · miniaturas")
+                .setTitle(frameCapturePending ? "Elige video para extraer un fotograma"
+                        : "Videos de la microSD · miniaturas")
                 .setView(list)
                 .setNegativeButton("CERRAR", (closed, which) ->
                         finishMediaSession(camera, manager, "Acceso a microSD cerrado."))
@@ -1358,20 +1664,23 @@ public final class DjiFlyActivity extends Activity {
     private void confirmSdVideoDownload(Camera camera, MediaManager manager, MediaFile media,
                                         boolean syncAmbientAudio) {
         long size = Math.max(0, media.getFileSize());
+        boolean extractingFrame = frameCapturePending;
         String message = media.getFileName() + "\n"
                 + String.format(Locale.ROOT, "%.1f MB · %.0f s", size / (1024f * 1024f),
                         media.getDurationInSeconds())
-                + "\n\nSe copiará el archivo original a Galería → FarusFly."
-                + (syncAmbientAudio
+                + (extractingFrame
+                        ? "\n\nSe descargará el original para elegir un instante y guardar el fotograma como JPEG."
+                        : "\n\nSe copiará el archivo original a Galería → FarusFly.")
+                + (syncAmbientAudio && !extractingFrame
                         ? "\n\nTambién se mezclará automáticamente el audio ambiente del teléfono con este video."
                         : "");
         new AlertDialog.Builder(this)
-                .setTitle("Descargar video DJI")
+                .setTitle(extractingFrame ? "Elegir un fotograma" : "Descargar video DJI")
                 .setMessage(message)
                 .setNegativeButton("CANCELAR", (dialog, which) ->
                         finishMediaSession(camera, manager, "Descarga cancelada."))
-                .setPositiveButton("DESCARGAR", (dialog, which) ->
-                        downloadSdVideo(camera, manager, media, syncAmbientAudio))
+                .setPositiveButton(extractingFrame ? "DESCARGAR VIDEO" : "DESCARGAR", (dialog, which) ->
+                        downloadSdVideo(camera, manager, media, extractingFrame ? false : syncAmbientAudio))
                 .setOnCancelListener(dialog ->
                         finishMediaSession(camera, manager, "Descarga cancelada."))
                 .show();
@@ -1468,6 +1777,7 @@ public final class DjiFlyActivity extends Activity {
                         final String syncWarning = audioSyncWarning;
                         runOnUiThread(() -> {
                             if (savedUri == null) {
+                                frameCapturePending = false;
                                 showMediaNotice("No se pudo copiar el video",
                                         "El archivo original sigue en la microSD. " + failureMessage);
                                 return;
@@ -1475,6 +1785,13 @@ public final class DjiFlyActivity extends Activity {
                             if (savedWithAmbientAudio && pendingAudioSession == audioToSync) {
                                 audioToSync.audioFile.delete();
                                 pendingAudioSession = null;
+                            }
+                            if (frameCapturePending) {
+                                frameCapturePending = false;
+                                sdRecordStatus.setText("VIDEO microSD · fotograma listo");
+                                setStatus("Video original descargado. Selecciona el instante que quieres guardar como JPEG.");
+                                showPhotoFramePicker(savedUri);
+                                return;
                             }
                             lastDjiVideo = savedUri;
                             getSharedPreferences("farusfly_media", MODE_PRIVATE).edit()
@@ -1525,6 +1842,7 @@ public final class DjiFlyActivity extends Activity {
     private void finishMediaSession(Camera camera, MediaManager manager, String message) {
         boolean wasPlayback = mediaPlaybackMode;
         mediaPlaybackMode = false;
+        if (!message.isEmpty()) frameCapturePending = false;
         if (wasPlayback && camera != null) {
             try {
                 camera.exitPlayback(error -> runOnUiThread(() -> {
@@ -1795,6 +2113,7 @@ public final class DjiFlyActivity extends Activity {
             }
         }
         ambientAudioCapture.cancel();
+        photoFrameExecutor.shutdownNow();
         if (pendingAudioSession != null) {
             pendingAudioSession.audioFile.delete();
             pendingAudioSession = null;

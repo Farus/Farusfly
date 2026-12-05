@@ -1,9 +1,9 @@
-# FarusFly 0.9.20 - validación vigente
+# FarusFly 0.9.21 - validación vigente
 
 ## Evidencia disponible en la rama candidata
 
-- La candidata 0.9.20 (versionCode 38) conserva el audio ambiente AAC y usa marcas de tiempo centradas entre el envío/confirmación de los comandos DJI; también corrige deriva temporal a partir de las duraciones de las pistas y ofrece un ajuste manual de ±2000 ms. La precisión real debe medirse en Honor 400 Pro y Mini 2.
-- La IA continúa con el detector genérico de ML Kit en STREAM_MODE, cuadros de hasta 640 px y un intervalo programado de 250 ms. No se cargó un modelo entrenado para clases aéreas como personas, bicicletas, vehículos, árboles y ramas, ni hay estimación métrica validada. Esa comparación requiere clips etiquetados, distancias de referencia y medidas de rendimiento en Honor.
+- La candidata 0.9.21 (versionCode 39) conserva las mejoras de audio ambiente AAC, las marcas de tiempo DJI, la compensación de deriva y el ajuste manual ±2000 ms. La precisión real debe medirse en Honor 400 Pro y Mini 2.
+- Se integra EfficientDet-Lite2 INT8 en el APK para inferencia local con categorías COCO, cuadros de hasta 640 px e intervalo objetivo de ~450 ms. COCO reconoce clases generales como persona, bicicleta, motocicleta, auto, bus y camión; no ofrece árbol/ramas. Distancia en metros sigue no validada. Medir recall, latencia, temperatura y batería requiere escenas etiquetadas en Honor 400 Pro.
 - La grabación ambiente del Honor se guarda como pista temporal AAC. Al elegir el video más reciente de la microSD, MediaExtractor/MediaMuxer alinea ambas pistas y guarda una copia con audio en Galería; el original DJI permanece intacto.
 - El modo de entrada de voz del teléfono puede atenuar ruido según el fabricante, pero no elimina de forma garantizada el sonido de hélices. Acercar el teléfono al sujeto o usar un micrófono externo mejora la relación señal/ruido.
 - El cálculo GPX se ejecuta con distancia geodésica y dispone de pruebas unitarias.
@@ -20,11 +20,11 @@
 ## Validación física pendiente
 
 - Instalar y abrir en Honor 400 Pro con Android 16; revisar cierres, permisos, navegación y uso prolongado.
-- Selector de captura compacto: confirmar que el modo Foto presenta la limitación documentada por DJI sin enviar `startShootPhoto`; tomar la fotografía desde DJI Fly. Iniciar y detener video 4K/30 desde FarusFly.
-- Probar RC-N1 y Mini 2: registro, vista automática, inicio y detención de grabación 4K/30, estado de la microSD, miniaturas, descarga, detección, alarma sonora y botón para mostrar/ocultar guías 9:16.
+- Selector de captura compacto: probar en tierra el cambio a modo Foto, captura única `startShootPhoto` y respuesta del callback; verificar el archivo en la microSD desde DJI Fly. Si DJI rechaza el disparo, probar el flujo de fotograma microSD y confirmar el JPEG en `Pictures/FarusFly`. Iniciar y detener video 4K/30 desde FarusFly.
+- Probar RC-N1 y Mini 2: registro, vista automática, obturador de foto, modo fotograma JPEG, inicio/detención de grabación 4K/30, microSD, miniaturas, descarga, IA local, alarma sonora y guías 9:16.
 - Conceder RECORD_AUDIO y comprobar MIC ON, captura ambiente, parada y mezcla automática del clip más reciente; verificar que el MP4 final tenga pista de audio y el original de microSD permanezca intacto. Probar el ajuste fino MIC pulsado y medir desfase al inicio y al final de clips de 1, 5 y 10 minutos.
 - Verificar controles del Centro con aeronave en tierra; no probar modos de vuelo automáticos.
-- Medir latencia p50/p95, FPS, precisión/recall de personas, bicicletas, vehículos, árboles y ramas, consumo y temperatura del Honor 400 Pro con videos etiquetados y referencias de distancia. Las cajas actuales no miden metros ni despejan una ruta.
+- Medir latencia p50/p95, FPS, precisión/recall de personas, bicicletas, vehículos, árboles y ramas, consumo y temperatura del Honor 400 Pro con videos etiquetados y referencias de distancia. Las cajas no miden metros ni despejan una ruta. EfficientDet-Lite2 no tiene etiquetas árbol/ramas.
 
 ## Límites
 

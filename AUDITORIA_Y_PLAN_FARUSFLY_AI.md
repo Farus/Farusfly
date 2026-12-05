@@ -1,6 +1,6 @@
 # FarusFly AI — auditoría técnica y documento maestro
 
-**Actualizado:** 2 de diciembre de 2026  
+**Actualizado:** 5 de diciembre de 2026  
 **Aplicación:** FarusFly AI · `cl.farus.farusfly`  
 **Aeronave objetivo:** DJI Mini 2 · DJI Mobile SDK V4.18  
 **Teléfono objetivo:** Honor 400 Pro · Snapdragon 8 Gen 3 · Android 16
@@ -12,17 +12,24 @@ Este documento es la referencia vigente de alcance, estado comprobado, selecció
 - `main` continúa en la versión 0.8.8. No hay una publicación marcada como estable mediante tag o GitHub Release.
 - La rama de trabajo anterior llegó a 0.9.6 y produjo un APK de depuración en GitHub Actions. Esa compilación confirma empaquetado, no funcionamiento con el control ni el dron.
 - Se conservaron una rama de respaldo `codex/farusfly-ai-backup-v0.9.6-20261202` y una rama separada `codex/farusfly-ai-20261202` para esta auditoría.
-- La candidata de esta rama es 0.9.9, `versionCode 27`. El CI de esta revisión compila el APK y ejecuta pruebas unitarias; el resultado se registra en GitHub Actions.
+- La candidata actual de esta rama es 0.9.21, `versionCode 39`. El nuevo detector y la secuencia de foto se entregan para CI; resultado y artefacto se deben asociar al commit final. La validación física del Honor 400 Pro/Mini 2 sigue pendiente.
 - La clave DJI se inyecta como secreto de CI y no se escribe en este documento ni en el código fuente.
 
 ## Funciones y estado comprobable
+
+## Actualización candidata 0.9.21
+
+- **Obturador DJI:** el botón circular cambia la cámara a `SHOOT_PHOTO`, fija `SINGLE` y envía `startShootPhoto`. La aplicación solo muestra aceptación cuando el callback DJI responde sin error. DJI documenta esta secuencia para Mobile SDK V4; la prueba física con Mini 2 aún está pendiente.
+- **Fotograma desde microSD:** como modo separado y como alternativa ante error de captura, se selecciona un video MP4/MOV, se descarga el original, se elige un instante con vista previa y se guarda el JPEG en `Pictures/FarusFly`. Es un cuadro de video, no una imagen fija del sensor.
+- **IA visual local:** EfficientDet-Lite2 INT8, con modelo empaquetado y categorías COCO. Personas, bicicletas y vehículos se cubren como clases generales; árbol y rama no existen como etiquetas COCO. No se presenta tamaño aparente como metros.
+
 
 | Función | Estado en el código | Límite que debe conservarse |
 |---|---|---|
 | Registro DJI y detección del producto | Implementado con DJI SDK V4; se centraliza el registro para que varias pantallas no registren la app dos veces | Falta prueba física con RC-N1, Mini 2 y Honor 400 Pro |
 | Vista previa DJI | Decodificación de video DJI en la app | Falta comprobar estabilidad, rotación, latencia y reinicios del proceso en el equipo real |
 | Telemetría, calibración, cámara, RTH y ajustes de vuelo | Controles reales del SDK en Centro de Vuelo; el RTH y algunos cambios solicitan confirmación | No se han validado en vuelo; probar en tierra y con hélices retiradas cuando sea posible |
-| IA visual de la vista | ML Kit procesa imágenes, dibuja cajas finas y alerta si una caja cruza una zona central virtual; la candidata cambia a modo streaming y muestra ID de seguimiento cuando el modelo lo entrega | No clasifica de forma fiable bicicleta/persona/vehículo, no da metros ni profundidad y no pilota. Una ausencia de alerta no significa que la ruta esté libre |
+| IA visual de la vista | EfficientDet-Lite2 INT8 local procesa cuadros de hasta 640 px con categorías COCO, cajas finas y alerta visual en zona central | Incluye persona, bicicleta, motocicleta, auto, bus y camión entre sus clases generales. COCO no incluye árboles/ramas. No estima metros, no sigue identidad ni pilota. Una ausencia de alerta no significa que la ruta esté libre. Precisión y latencia en Honor pendientes |
 | Grabación 9:16 o 16:9 | MP4 nativo DJI en microSD a 4K/30; lista y descarga a Galería del teléfono. MP4 local de vista previa opcional a 720×1280 o 1280×720 y objetivo de hasta 24 fps con micrófono; botón superior alterna a vista horizontal completa | No es video nativo vertical ni 4K; el video original de mayor calidad se graba en microSD desde cámara DJI |
 | GPS y GPX | Importa puntos de ruta, calcula distancia geodésica y dibuja la ruta para revisión | No envía GPX al Mini 2 ni sigue una bicicleta en vivo |
 | Seguimiento de objetivo, QuickShots, Reverse Reveal, gestos y práctica | Hay configuración o simulación gráfica en Studio | No son órdenes de vuelo, reconocimiento real de gestos ni edición de video procesada |
@@ -43,7 +50,7 @@ La ruta Waypoint del SDK V4 no está soportada por DJI Mini 2. El [documento de 
 
 ## Selección de tecnología: decisión provisional basada en evidencia
 
-No se selecciona un modelo ganador para Android hasta medirlo con el feed DJI en el Honor. Los benchmarks de escritorio o de conjuntos públicos no prueban latencia, temperatura, autonomía ni precisión a la escala de objetos que ve el Mini 2. ML Kit advierte que el modo de flujo puede requerir 30 o más cuadros para la primera detección; con el intervalo actual de 400 ms eso implica 12 segundos o más antes de inferencia, según el dispositivo. La detección múltiple también puede bajar el ritmo. La primera prueba del Honor debe medir esta demora.
+Se selecciona EfficientDet-Lite2 INT8 como primer detector local empaquetado, no como ganador medido. Los benchmarks públicos no prueban latencia, temperatura, autonomía ni precisión a la escala del Mini 2; hay que medirlo con el feed DJI en el Honor. ML Kit advierte que el modo de flujo puede requerir 30 o más cuadros para la primera detección; con el intervalo actual de 400 ms eso implica 12 segundos o más antes de inferencia, según el dispositivo. La detección múltiple también puede bajar el ritmo. La primera prueba del Honor debe medir esta demora.
 
 | Área | Opción para evaluar | Motivo y licencia conocida | Prueba pendiente |
 |---|---|---|---|
