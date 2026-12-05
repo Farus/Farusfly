@@ -1618,14 +1618,6 @@ public final class DjiFlyActivity extends Activity {
         }
     }
 
-int request, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(request, permissions, results);
-        if (request == DJI_PERMISSION) {
-            if (hasDjiRegistrationPermissions()) connectDji();
-            else setStatus("Habilita Ubicación precisa y Teléfono en permisos de FarusFly para registrar DJI.");
-        }
-    }
-
     private void handleUsbAttachment(Intent intent) {
         if (intent != null && UsbManager.ACTION_USB_ACCESSORY_ATTACHED.equals(intent.getAction())) connectDji();
     }

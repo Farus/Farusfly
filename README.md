@@ -1,4 +1,4 @@
-# FarusFly AI 0.9.16 - Centro DJI + herramientas FarusFly
+# FarusFly AI 0.9.17 - Centro DJI + herramientas FarusFly
 
 Aplicación Android para DJI Mini 2 basada en DJI Mobile SDK V4.18. El Centro de Vuelo reúne funciones accesibles del controlador, cámara y sensores DJI, junto con herramientas creativas y análisis visual experimental de FarusFly.
 
@@ -45,6 +45,6 @@ La clave DJI se configura en CI como secreto `DJI_APP_KEY`; no la añadas al có
 
 Consulta [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md) para la matriz funcional, investigación de modelos, licencias, pruebas y criterios comerciales.
 
-## Novedades 0.9.16
+## Novedades 0.9.17
 
 La pantalla DJI incorpora un selector pequeño de **Vídeo 4K/30** y **Fotografía**. El botón circular grande inicia y detiene el video en modo vídeo, y toma una foto al seleccionar fotografía. La app cambia el modo de la cámara DJI antes de disparar. La compilación automática verifica el código; el disparo real requiere probar el Mini 2 y la microSD conectados.

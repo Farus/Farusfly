@@ -1,8 +1,8 @@
-# FarusFly 0.9.16 - validación vigente
+# FarusFly 0.9.17 - validación vigente
 
 ## Evidencia disponible en la rama candidata
 
-- La candidata 0.9.16 (versionCode 34) agrega captura AAC desde el micrófono del teléfono, filtro NoiseSuppressor opcional y mezcla de audio/video al descargar el clip más reciente; el video 4K se copia sin recodificación y el original de la tarjeta no se toca.
+- La candidata 0.9.17 (versionCode 35) agrega captura AAC desde el micrófono del teléfono, filtro NoiseSuppressor opcional y mezcla de audio/video al descargar el clip más reciente; el video 4K se copia sin recodificación y el original de la tarjeta no se toca.
 - La IA usa ML Kit STREAM_MODE con un objeto dominante y sin clasificación pesada; reduce el intervalo de análisis a 250 ms, reporta ausencia de detecciones y errores reales, y detecta cuadros casi negros. La prueba con imagen real sigue pendiente.
 - La grabación ambiente del Honor se guarda como pista temporal AAC. Al elegir el video más reciente de la microSD, MediaExtractor/MediaMuxer alinea ambas pistas y guarda una copia con audio en Galería; el original DJI permanece intacto.
 - NoiseSuppressor depende del soporte del teléfono y puede reducir ruido constante, pero no elimina de forma garantizada el sonido de hélices. Acercar el teléfono al sujeto o usar un micrófono externo mejora la relación señal/ruido.
