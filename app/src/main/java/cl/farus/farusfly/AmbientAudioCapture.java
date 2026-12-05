@@ -12,22 +12,29 @@ final class AmbientAudioCapture {
     static final class Session {
         final File audioFile;
         final long audioStartElapsedNanos;
+        final long audioEndElapsedNanos;
         final long videoStartElapsedNanos;
+        final long videoEndElapsedNanos;
 
-        Session(File audioFile, long audioStartElapsedNanos, long videoStartElapsedNanos) {
+        Session(File audioFile, long audioStartElapsedNanos, long audioEndElapsedNanos,
+                long videoStartElapsedNanos, long videoEndElapsedNanos) {
             this.audioFile = audioFile;
             this.audioStartElapsedNanos = audioStartElapsedNanos;
+            this.audioEndElapsedNanos = audioEndElapsedNanos;
             this.videoStartElapsedNanos = videoStartElapsedNanos;
+            this.videoEndElapsedNanos = videoEndElapsedNanos;
         }
     }
 
     private MediaRecorder recorder;
     private File audioFile;
     private long audioStartElapsedNanos;
+    private long recorderStartEstimateElapsedNanos;
     private boolean voiceInputSelected;
 
     void start(Context context, File directory) throws IOException {
         if (recorder != null) throw new IllegalStateException("Audio is already recording");
+        recorderStartEstimateElapsedNanos = 0L;
         if (!directory.exists() && !directory.mkdirs()) {
             throw new IOException("No se pudo crear la carpeta de audio.");
         }
@@ -49,7 +56,7 @@ final class AmbientAudioCapture {
                 voiceInputSelected = false;
             }
             recorder = created;
-            audioStartElapsedNanos = SystemClock.elapsedRealtimeNanos();
+            audioStartElapsedNanos = recorderStartEstimateElapsedNanos;
         } catch (IOException | RuntimeException failure) {
             try { created.reset(); } catch (RuntimeException ignored) { }
             try { created.release(); } catch (RuntimeException ignored) { }
@@ -71,15 +78,20 @@ final class AmbientAudioCapture {
         recorder.setAudioEncodingBitRate(96_000);
         recorder.setOutputFile(audioFile.getAbsolutePath());
         recorder.prepare();
+        long startCallElapsedNanos = SystemClock.elapsedRealtimeNanos();
         recorder.start();
+        long startReturnElapsedNanos = SystemClock.elapsedRealtimeNanos();
+        recorderStartEstimateElapsedNanos = startCallElapsedNanos
+                + (startReturnElapsedNanos - startCallElapsedNanos) / 2L;
     }
 
     boolean isVoiceInputSelected() { return voiceInputSelected; }
 
-    Session stop(long videoStartElapsedNanos) {
+    Session stop(long videoStartElapsedNanos, long videoEndElapsedNanos) {
         MediaRecorder active = recorder;
         recorder = null;
         boolean usable = false;
+        long audioEndElapsedNanos = SystemClock.elapsedRealtimeNanos();
         if (active != null) {
             try {
                 active.stop();
@@ -92,10 +104,12 @@ final class AmbientAudioCapture {
             }
         }
         Session session = usable
-                ? new Session(audioFile, audioStartElapsedNanos, videoStartElapsedNanos) : null;
+                ? new Session(audioFile, audioStartElapsedNanos, audioEndElapsedNanos,
+                        videoStartElapsedNanos, videoEndElapsedNanos) : null;
         if (!usable && audioFile != null) audioFile.delete();
         audioFile = null;
         audioStartElapsedNanos = 0L;
+        recorderStartEstimateElapsedNanos = 0L;
         voiceInputSelected = false;
         return session;
     }
@@ -111,6 +125,7 @@ final class AmbientAudioCapture {
         if (audioFile != null) audioFile.delete();
         audioFile = null;
         audioStartElapsedNanos = 0L;
+        recorderStartEstimateElapsedNanos = 0L;
         voiceInputSelected = false;
     }
 }

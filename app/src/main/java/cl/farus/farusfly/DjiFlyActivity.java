@@ -41,6 +41,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ProgressBar;
+import android.widget.SeekBar;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import androidx.core.content.ContextCompat;
@@ -229,6 +230,10 @@ public final class DjiFlyActivity extends Activity {
         cameraModeButton.setOnClickListener(view -> showCameraModeMenu());
         sdRecordButton.setOnClickListener(view -> toggleSdRecording());
         ambientAudioButton.setOnClickListener(view -> toggleAmbientAudio());
+        ambientAudioButton.setOnLongClickListener(view -> {
+            showAudioSyncCalibration();
+            return true;
+        });
         mediaDownloadButton.setOnClickListener(view -> browseSdVideos());
         verticalButton.setOnClickListener(view -> createVerticalVideo());
 
@@ -646,15 +651,76 @@ public final class DjiFlyActivity extends Activity {
             ambientAudioEnabled = true;
             getSharedPreferences("farusfly_media", MODE_PRIVATE).edit()
                     .putBoolean("ambient_audio_enabled", true).apply();
-            setStatus("Audio ambiente del teléfono activado para la próxima grabación.");
+            setStatus("Audio ambiente activado. Mantén pulsado MIC · SYNC para ajustar el desfase.");
         }
         updateAudioButton();
     }
 
+    private void showAudioSyncCalibration() {
+        int savedOffsetMs = getSharedPreferences("farusfly_media", MODE_PRIVATE)
+                .getInt("ambient_audio_sync_offset_ms", 0);
+        final int[] selectedOffsetMs = {savedOffsetMs};
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(18), dp(8), dp(18), dp(8));
+
+        TextView guidance = text("Prueba un video descargado y corrige el desfase que observes. "
+                + "El ajuste se aplicará a las próximas mezclas.", 13, MUTED, false);
+        content.addView(guidance, spaced(0, 0, 0, dp(8)));
+
+        TextView value = text(audioSyncOffsetLabel(savedOffsetMs), 13, MINT, true);
+        value.setGravity(Gravity.CENTER);
+        content.addView(value, spaced(0, 0, 0, dp(4)));
+
+        SeekBar slider = new SeekBar(this);
+        slider.setMax(4000);
+        slider.setProgress(Math.max(0, Math.min(4000, savedOffsetMs + 2000)));
+        slider.setContentDescription("Corrección de sincronía de audio entre menos 2000 y más 2000 milisegundos");
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int quantized = Math.round((progress - 2000) / 10f) * 10;
+                selectedOffsetMs[0] = Math.max(-2000, Math.min(2000, quantized));
+                value.setText(audioSyncOffsetLabel(selectedOffsetMs[0]));
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        content.addView(slider, new LinearLayout.LayoutParams(-1, -2));
+
+        new AlertDialog.Builder(this)
+                .setTitle("Ajuste fino audio/video")
+                .setMessage("− adelanta el sonido; + lo retrasa. El ajuste manual corrige un desfase constante.")
+                .setView(content)
+                .setNeutralButton("RESTABLECER", (dialog, which) -> {
+                    getSharedPreferences("farusfly_media", MODE_PRIVATE).edit()
+                            .putInt("ambient_audio_sync_offset_ms", 0).apply();
+                    setStatus("Corrección de sincronía restablecida a 0 ms.");
+                })
+                .setNegativeButton("CERRAR", null)
+                .setPositiveButton("GUARDAR", (dialog, which) -> {
+                    int offset = selectedOffsetMs[0];
+                    getSharedPreferences("farusfly_media", MODE_PRIVATE).edit()
+                            .putInt("ambient_audio_sync_offset_ms", offset).apply();
+                    setStatus("Ajuste audio/video guardado: " + audioSyncOffsetLabel(offset)
+                            + ". Se usará al descargar el próximo video.");
+                })
+                .show();
+    }
+
+    private String audioSyncOffsetLabel(int offsetMs) {
+        if (offsetMs == 0) return "Sin corrección manual · 0 ms";
+        String sign = offsetMs > 0 ? "+" : "−";
+        String direction = offsetMs > 0 ? "sonido más tarde" : "sonido más temprano";
+        return sign + Math.abs(offsetMs) + " ms · " + direction;
+    }
+
     private void updateAudioButton() {
         if (ambientAudioButton == null) return;
-        ambientAudioButton.setText(ambientAudioEnabled ? "MIC TELÉFONO V" : "MIC TELÉFONO -");
+        ambientAudioButton.setText(ambientAudioEnabled ? "MIC ON · SYNC" : "MIC OFF · SYNC");
         ambientAudioButton.setTextColor(ambientAudioEnabled ? MINT : MUTED);
+        ambientAudioButton.setContentDescription(ambientAudioEnabled
+                ? "Micrófono ambiente activo. Toca para apagarlo; mantén pulsado para ajustar sincronía."
+                : "Micrófono ambiente apagado. Toca para activarlo; mantén pulsado para ajustar sincronía.");
         ambientAudioButton.setBackground(roundRect(ambientAudioEnabled ? 0xCC16342F : 0xCC1B2A32,
                 dp(8), ambientAudioEnabled ? 0x6673E3C6 : 0x334E6873));
         ambientAudioButton.setEnabled(!sdRecording && !cameraCommandPending);
@@ -713,12 +779,17 @@ public final class DjiFlyActivity extends Activity {
                             return;
                         }
                     }
+                    final long recordRequestElapsedNanos = SystemClock.elapsedRealtimeNanos();
                     try {
-                        camera.startRecordVideo(recordError -> runOnUiThread(() -> {
+                        camera.startRecordVideo(recordError -> {
+                            final long recordAcknowledgedElapsedNanos = SystemClock.elapsedRealtimeNanos();
+                            final long estimatedVideoStartElapsedNanos = recordRequestElapsedNanos
+                                    + (recordAcknowledgedElapsedNanos - recordRequestElapsedNanos) / 2L;
+                            runOnUiThread(() -> {
                         cameraCommandPending = false;
                         if (recordError == null) {
                             sdRecording = true;
-                            djiRecordingStartElapsedNanos = SystemClock.elapsedRealtimeNanos();
+                            djiRecordingStartElapsedNanos = estimatedVideoStartElapsedNanos;
                             sdRecordStatus.setText(ambientAudioEnabled
                                     ? "4K microSD + audio ambiente teléfono"
                                     : "Grabando original 4K/30 en microSD DJI");
@@ -737,7 +808,8 @@ public final class DjiFlyActivity extends Activity {
                         updateSdControls();
                         if (recordError != null) showMediaNotice("No se inició la grabación DJI",
                                 "DJI rechazó el inicio de 4K/30: " + safeDjiMessage(recordError));
-                        }));
+                            });
+                        });
                     } catch (RuntimeException | LinkageError failure) {
                         ambientAudioCapture.cancel();
                         failCameraCommand("No se pudo iniciar la grabación DJI",
@@ -760,29 +832,36 @@ public final class DjiFlyActivity extends Activity {
         }
         cameraCommandPending = true;
         updateSdControls();
+        final long recordStopRequestElapsedNanos = SystemClock.elapsedRealtimeNanos();
         try {
-            camera.stopRecordVideo(error -> runOnUiThread(() -> {
-                cameraCommandPending = false;
-                if (error == null) {
-                    sdRecording = false;
-                    AmbientAudioCapture.Session completedAudio = ambientAudioEnabled
-                            ? ambientAudioCapture.stop(djiRecordingStartElapsedNanos) : null;
-                    if (pendingAudioSession != null && pendingAudioSession != completedAudio) {
-                        pendingAudioSession.audioFile.delete();
+            camera.stopRecordVideo(error -> {
+                final long recordStopAcknowledgedElapsedNanos = SystemClock.elapsedRealtimeNanos();
+                final long estimatedVideoEndElapsedNanos = recordStopRequestElapsedNanos
+                        + (recordStopAcknowledgedElapsedNanos - recordStopRequestElapsedNanos) / 2L;
+                runOnUiThread(() -> {
+                    cameraCommandPending = false;
+                    if (error == null) {
+                        sdRecording = false;
+                        AmbientAudioCapture.Session completedAudio = ambientAudioEnabled
+                                ? ambientAudioCapture.stop(djiRecordingStartElapsedNanos,
+                                        estimatedVideoEndElapsedNanos) : null;
+                        if (pendingAudioSession != null && pendingAudioSession != completedAudio) {
+                            pendingAudioSession.audioFile.delete();
+                        }
+                        pendingAudioSession = completedAudio;
+                        sdRecordStatus.setText("Original guardado en microSD · pulsa VER VIDEOS DJI");
+                        setStatus(completedAudio != null
+                                ? "Grabación detenida. Al descargar, se corregirá la sincronía y podrás ajustar el desfase."
+                                : ambientAudioEnabled
+                                        ? "Video detenido, pero no se pudo cerrar la pista de audio; revisa el micrófono y vuelve a grabar."
+                                        : "Grabación 4K/30 detenida. Pulsa VER VIDEOS DJI para copiar el original al teléfono.");
+                    } else {
+                        showMediaNotice("DJI no detuvo la grabación",
+                                "Vuelve a intentarlo y comprueba el indicador del dron: " + safeDjiMessage(error));
                     }
-                    pendingAudioSession = completedAudio;
-                    sdRecordStatus.setText("Original guardado en microSD · pulsa VER VIDEOS DJI");
-                    setStatus(completedAudio != null
-                            ? "Grabación detenida. Al descargar el video más reciente, FarusFly sincronizará el audio ambiente."
-                            : ambientAudioEnabled
-                                    ? "Video detenido, pero no se pudo cerrar la pista de audio; revisa el micrófono y vuelve a grabar."
-                                    : "Grabación 4K/30 detenida. Pulsa VER VIDEOS DJI para copiar el original al teléfono.");
-                } else {
-                    showMediaNotice("DJI no detuvo la grabación",
-                            "Vuelve a intentarlo y comprueba el indicador del dron: " + safeDjiMessage(error));
-                }
-                updateSdControls();
-            }));
+                    updateSdControls();
+                });
+            });
         } catch (RuntimeException | LinkageError failure) {
             cameraCommandPending = false;
             updateSdControls();
@@ -1357,7 +1436,10 @@ public final class DjiFlyActivity extends Activity {
                             }
                             if (audioToSync != null) {
                                 try {
-                                    fileToSave = VideoAudioSynchronizer.merge(completedFile, audioToSync, directory);
+                                    long manualOffsetMs = DjiFlyActivity.this.getSharedPreferences("farusfly_media", MODE_PRIVATE)
+                                        .getInt("ambient_audio_sync_offset_ms", 0);
+                                fileToSave = VideoAudioSynchronizer.merge(
+                                        completedFile, audioToSync, directory, manualOffsetMs);
                                     audioSynced = true;
                                 } catch (IOException | RuntimeException syncFailure) {
                                     audioSyncWarning = syncFailure.getMessage() == null

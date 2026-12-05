@@ -1,4 +1,4 @@
-# FarusFly AI 0.9.19 - Centro DJI + herramientas FarusFly
+# FarusFly AI 0.9.20 - Centro DJI + herramientas FarusFly
 
 Aplicación Android para DJI Mini 2 basada en DJI Mobile SDK V4.18. El Centro de Vuelo reúne funciones accesibles del controlador, cámara y sensores DJI, junto con herramientas creativas y análisis visual experimental de FarusFly.
 
@@ -22,9 +22,9 @@ El piloto sigue siendo responsable de revisar punto de origen, altura RTH, obst�
 
 - El APK abre directamente la pantalla de vuelo. Al conectar el Mini 2, activa la vista DJI automáticamente y reintenta si tarda en llegar el video.
 - La vista DJI conserva toda la imagen; el botón pequeño 9:16 muestra u oculta las dos líneas guía del recorte vertical.
-- IA local experimental con detector genérico ML Kit en flujo continuo, limitada a cuadros de hasta 640 px y un análisis cada 250 ms. Muestra recuadros/seguimiento genérico y tamaño aparente, no identifica de forma fiable clases específicas como bici o persona ni calcula metros. Es una base ligera, no un detector avanzado validado.
+- IA local experimental con detector genérico ML Kit en flujo continuo, limitada a cuadros de hasta 640 px y una pausa programada de 250 ms entre análisis. Muestra recuadros/seguimiento genérico y tamaño aparente, no identifica de forma fiable personas, bicicletas, vehículos, árboles o ramas ni calcula metros. Es una base ligera, no un detector avanzado validado.
 - Se quitó la grabación de la vista del teléfono. La grabación nativa DJI sigue disponible en 4K/30 y guarda el original en la microSD.
-- Audio ambiente opcional desde el micrófono del teléfono durante el video 4K/30 DJI. Al descargar el clip más reciente, combina AAC con el video sin recodificarlo y mantiene intacto el original en la microSD. El audio solicita la entrada de voz del teléfono y vuelve al micrófono estándar si esa entrada no funciona. El procesamiento del fabricante puede atenuar ruido, pero no garantiza eliminar las hélices.
+- Audio ambiente opcional desde el micrófono del teléfono. La sincronización estima los inicios a partir de la petición/confirmación DJI, ajusta la deriva de reloj usando la duración de las pistas y permite un ajuste manual persistente: mantén pulsado MIC para calibrarlo. Esto corrige desfases constantes, pero la precisión final necesita probarse con clips reales del RC-N1/Mini 2/Honor. El original DJI queda intacto.
 - Studio con simulador GPS local, perfiles para bici/moto, Reverse Reveal AI y ejemplos de QuickShots.
 
 Los perfiles y simulaciones no envían órdenes de vuelo. La alerta IA no estima metros ni es un sistema anticolisión. FarusFly no implementa seguimiento autónomo de sujetos ni evasión de obstáculos.
@@ -37,7 +37,7 @@ La imagen en vivo nunca se recorta: las guías 9:16 se pueden mostrar u ocultar 
 
 ## Compilación y estado
 
-Versión candidata 0.9.19 (versionCode 37). GitHub Actions ejecuta pruebas unitarias y compila un APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI no demuestra que la conexión, cámara, audio sincronizado, IA en video real ni exportación 4K vertical funcionen en el Honor 400 Pro y Mini 2; esa validación requiere el equipo físico.
+Versión candidata 0.9.20 (versionCode 38). GitHub Actions ejecuta pruebas unitarias y compila un APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI no demuestra que la conexión, cámara, audio sincronizado, IA en video real ni exportación 4K vertical funcionen en el Honor 400 Pro y Mini 2; esa validación requiere el equipo físico.
 
 La clave DJI se configura en CI como secreto `DJI_APP_KEY`; no la añadas al código ni a commits.
 
@@ -45,6 +45,6 @@ La clave DJI se configura en CI como secreto `DJI_APP_KEY`; no la añadas al có
 
 Consulta [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md) para la matriz funcional, investigación de modelos, licencias, pruebas y criterios comerciales.
 
-## Novedades 0.9.19
+## Novedades 0.9.20
 
-Se redujo el tamaño de los paneles laterales y del selector Vídeo/Foto para dejar más imagen visible. El botón circular mantiene la grabación DJI 4K/30. En modo Foto, FarusFly avisa que el SDK V4 no permite iniciar la captura en Mini 2 y recomienda usar DJI Fly; no confirma capturas que el firmware rechaza. La IA sigue siendo un detector genérico experimental, sin validación comparativa ni medición en metros.
+Se corrigieron las marcas de inicio y término usadas para sincronizar video DJI y audio del teléfono, se compensa deriva temporal y se agregó un ajuste manual de ±2 segundos para calibrar con un clip de prueba. La captura de foto desde FarusFly sigue limitada por DJI Mobile SDK V4 en Mini 2. La IA continúa experimental: distinguir especies/clases y calcular metros exige un detector entrenado y validación con distancias conocidas.
