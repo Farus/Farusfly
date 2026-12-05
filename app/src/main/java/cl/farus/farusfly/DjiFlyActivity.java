@@ -121,6 +121,10 @@ public final class DjiFlyActivity extends Activity {
     private long djiRecordingStartElapsedNanos;
     private boolean sdRecording;
     private boolean cameraCommandPending;
+    private static final long PHOTO_MODE_SETTLE_DELAY_MS = 2000L;
+    private static final long PHOTO_CAPTURE_TIMEOUT_MS = 20000L;
+    private long photoCaptureToken;
+    private Runnable photoCaptureTimeout;
     private boolean mediaBusy;
     private boolean mediaRefreshStarted;
     private boolean mediaPlaybackMode;
@@ -647,40 +651,96 @@ public final class DjiFlyActivity extends Activity {
                     "Conecta el RC-N1, enciende el Mini 2 y espera el indicador CONECTADO antes de tomar la foto.");
             return;
         }
+
+        final long requestToken = ++photoCaptureToken;
         cameraCommandPending = true;
         sdRecordStatus.setText("PREPARANDO FOTO DJI…");
         updateSdControls();
-        setStatus("Cambiando la cámara a Foto y solicitando una toma única en la microSD…");
+        setStatus("Activando modo Foto DJI. El obturador esperará a que la cámara esté lista.");
+
+        photoCaptureTimeout = () -> {
+            if (isDestroyed() || requestToken != photoCaptureToken || !cameraCommandPending) return;
+            diagnostics.record("timeout de respuesta del obturador DJI");
+            finishPhotoCaptureRequest(requestToken);
+            showPhotoCaptureFailureOnUi("DJI no confirmó la fotografía",
+                    new IllegalStateException("La cámara no respondió dentro de 20 segundos. "
+                            + "Comprueba conexión, microSD y modo de cámara."));
+        };
+        uiHandler.postDelayed(photoCaptureTimeout, PHOTO_CAPTURE_TIMEOUT_MS);
+
         try {
             camera.setMode(SettingsDefinitions.CameraMode.SHOOT_PHOTO, modeError -> {
-                if (modeError != null) { showPhotoCaptureFailure("No se pudo activar el modo Foto", modeError); return; }
+                if (requestToken != photoCaptureToken || !cameraCommandPending) return;
+                if (modeError != null) {
+                    failPhotoCapture(requestToken, "No se pudo activar el modo Foto", modeError);
+                    return;
+                }
                 try {
                     camera.setShootPhotoMode(SettingsDefinitions.ShootPhotoMode.SINGLE, photoModeError -> {
-                        if (photoModeError != null) { showPhotoCaptureFailure("No se pudo preparar el disparo", photoModeError); return; }
-                        try {
-                            camera.startShootPhoto(photoError ->
-                                    uiHandler.post(() -> {
-                                        if (isDestroyed()) return;
-                                        cameraCommandPending = false;
-                                        updateSdControls();
-                                        if (photoError == null) {
-                                            sdRecordStatus.setText("FOTO DJI · microSD");
-                                            setStatus("DJI aceptó la foto fija. Revisa el archivo de la microSD en la galería DJI.");
-                                        } else {
-                                            showPhotoCaptureFailureOnUi("El Mini 2 rechazó la foto", photoError);
-                                        }
-                                    }));
-                        } catch (RuntimeException | LinkageError error) {
-                            showPhotoCaptureFailureOnUi("No se pudo enviar el disparo", error);
+                        if (requestToken != photoCaptureToken || !cameraCommandPending) return;
+                        if (photoModeError != null) {
+                            failPhotoCapture(requestToken, "No se pudo preparar el disparo", photoModeError);
+                            return;
                         }
+
+                        uiHandler.post(() -> {
+                            if (isDestroyed() || requestToken != photoCaptureToken || !cameraCommandPending) return;
+                            sdRecordStatus.setText("CÁMARA LISTA · 2 s");
+                            setStatus("Modo Foto listo. Esperando 2 segundos para que el Mini 2 complete el cambio antes del disparo.");
+                        });
+                        uiHandler.postDelayed(() -> {
+                            if (isDestroyed() || requestToken != photoCaptureToken || !cameraCommandPending) return;
+                            try {
+                                camera.startShootPhoto(photoError -> uiHandler.post(() -> {
+                                    if (isDestroyed() || requestToken != photoCaptureToken || !cameraCommandPending) return;
+                                    finishPhotoCaptureRequest(requestToken);
+                                    if (photoError == null) {
+                                        diagnostics.record("el Mini 2 confirmó el comando de foto");
+                                        sdRecordStatus.setText("FOTO DJI · microSD");
+                                        setStatus("El Mini 2 confirmó el disparo. Verifica la imagen en la microSD del dron.");
+                                        if (preview != null) {
+                                            preview.setAlpha(0.72f);
+                                            uiHandler.postDelayed(() -> {
+                                                if (preview != null && !isDestroyed()) preview.setAlpha(1f);
+                                            }, 90L);
+                                        }
+                                        android.widget.Toast.makeText(this,
+                                                "Disparo confirmado por DJI", android.widget.Toast.LENGTH_SHORT).show();
+                                    } else {
+                                        failPhotoCapture(requestToken, "El Mini 2 rechazó la foto", photoError);
+                                    }
+                                }));
+                            } catch (RuntimeException | LinkageError error) {
+                                failPhotoCapture(requestToken, "No se pudo enviar el disparo", error);
+                            }
+                        }, PHOTO_MODE_SETTLE_DELAY_MS);
                     });
                 } catch (RuntimeException | LinkageError error) {
-                    showPhotoCaptureFailureOnUi("No se pudo preparar el modo Foto", error);
+                    failPhotoCapture(requestToken, "No se pudo preparar el modo Foto", error);
                 }
             });
         } catch (RuntimeException | LinkageError error) {
-            showPhotoCaptureFailureOnUi("No se pudo activar el modo Foto", error);
+            failPhotoCapture(requestToken, "No se pudo activar el modo Foto", error);
         }
+    }
+
+    private void failPhotoCapture(long requestToken, String title, Object error) {
+        uiHandler.post(() -> {
+            if (isDestroyed() || requestToken != photoCaptureToken || !cameraCommandPending) return;
+            diagnostics.record("falló el obturador DJI: " + title + " — " + String.valueOf(error));
+            finishPhotoCaptureRequest(requestToken);
+            showPhotoCaptureFailureOnUi(title, error);
+        });
+    }
+
+    private void finishPhotoCaptureRequest(long requestToken) {
+        if (requestToken != photoCaptureToken) return;
+        if (photoCaptureTimeout != null) {
+            uiHandler.removeCallbacks(photoCaptureTimeout);
+            photoCaptureTimeout = null;
+        }
+        cameraCommandPending = false;
+        updateSdControls();
     }
 
     private void showPhotoCaptureFailure(String title, DJIError error) {
