@@ -318,17 +318,17 @@ public final class DjiFlyActivity extends Activity {
     private void buildLeftControls(FrameLayout root) {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(6), dp(6), dp(6), dp(6));
-        panel.setBackground(roundRect(0xCC071018, dp(12), 0x334E6873));
+        panel.setPadding(dp(4), dp(4), dp(4), dp(4));
+        panel.setBackground(roundRect(0x99101820, dp(10), 0x334E6873));
 
         connectButton = toolButton("↔", "CONECTAR");
-        aiButton = toolButton("AI", "IA · PAUSADA");
+        aiButton = toolButton("AI", "IA");
         panel.addView(connectButton, toolParams());
         panel.addView(aiButton, toolParams());
 
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(102), -2,
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(84), -2,
                 Gravity.START | Gravity.CENTER_VERTICAL);
-        params.setMargins(dp(10), dp(18), 0, dp(10));
+        params.setMargins(dp(6), dp(18), 0, dp(10));
         root.addView(panel, params);
     }
 
@@ -336,24 +336,25 @@ public final class DjiFlyActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setGravity(Gravity.CENTER);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(7), dp(7), dp(7), dp(7));
-        panel.setBackground(roundRect(0xCC071018, dp(12), 0x334E6873));
+        panel.setPadding(dp(4), dp(4), dp(4), dp(4));
+        panel.setBackground(roundRect(0x99101820, dp(10), 0x334E6873));
 
-        TextView djiTitle = text("ORIGINAL EN EL DRON", 9, MINT, true);
+        TextView djiTitle = text("DJI · microSD", 8, MINT, true);
         djiTitle.setGravity(Gravity.CENTER);
-        panel.addView(djiTitle, spaced(-1, 0, 0, dp(3)));
+        panel.addView(djiTitle, spaced(-1, 0, 0, dp(2)));
 
-        cameraModeButton = text("VIDEO ▾", 8, MINT, true);
+        cameraModeButton = text("VÍDEO ▾", 7, MINT, true);
         cameraModeButton.setGravity(Gravity.CENTER);
-        cameraModeButton.setPadding(dp(8), dp(4), dp(8), dp(4));
+        cameraModeButton.setPadding(dp(4), dp(2), dp(4), dp(2));
+        cameraModeButton.setMinHeight(dp(22));
         cameraModeButton.setContentDescription("Elegir modo de cámara: vídeo o fotografía");
-        cameraModeButton.setBackground(roundRect(0xCC1B2A32, dp(8), 0x334E6873));
+        cameraModeButton.setBackground(roundRect(0xCC1B2A32, dp(6), 0x334E6873));
         LinearLayout.LayoutParams modeParams = new LinearLayout.LayoutParams(-2, -2);
         modeParams.gravity = Gravity.CENTER_HORIZONTAL;
-        modeParams.bottomMargin = dp(5);
+        modeParams.bottomMargin = dp(3);
         panel.addView(cameraModeButton, modeParams);
 
-        sdRecordButton = text("●", 28, 0xFFFF7777, true);
+        sdRecordButton = text("●", 24, 0xFFFF7777, true);
         sdRecordButton.setGravity(Gravity.CENTER);
         GradientDrawable shutterBackground = new GradientDrawable();
         shutterBackground.setShape(GradientDrawable.OVAL);
@@ -361,54 +362,58 @@ public final class DjiFlyActivity extends Activity {
         shutterBackground.setStroke(dp(2), 0xFFFF7777);
         sdRecordButton.setBackground(shutterBackground);
         sdRecordButton.setContentDescription("Iniciar grabación DJI 4K/30");
-        LinearLayout.LayoutParams shutterParams = new LinearLayout.LayoutParams(dp(62), dp(62));
+        LinearLayout.LayoutParams shutterParams = new LinearLayout.LayoutParams(dp(50), dp(50));
         shutterParams.gravity = Gravity.CENTER_HORIZONTAL;
-        shutterParams.bottomMargin = dp(4);
+        shutterParams.bottomMargin = dp(2);
         panel.addView(sdRecordButton, shutterParams);
 
-        sdRecordStatus = text("Nativo DJI \u00b7 horizontal", 8, MUTED, false);
+        sdRecordStatus = text("VIDEO 4K/30", 7, MUTED, false);
         sdRecordStatus.setGravity(Gravity.CENTER);
-        sdRecordStatus.setPadding(dp(2), dp(1), dp(2), dp(4));
+        sdRecordStatus.setPadding(dp(1), 0, dp(1), dp(2));
         panel.addView(sdRecordStatus, new LinearLayout.LayoutParams(-1, -2));
 
-        ambientAudioButton = text("MIC TELÉFONO ✓", 8, MINT, true);
+        ambientAudioButton = text("MIC ✓", 7, MINT, true);
         ambientAudioButton.setGravity(Gravity.CENTER);
-        ambientAudioButton.setPadding(dp(4), dp(5), dp(4), dp(5));
-        ambientAudioButton.setBackground(roundRect(0xCC16342F, dp(8), 0x6673E3C6));
-        panel.addView(ambientAudioButton, toolParams());
+        ambientAudioButton.setPadding(dp(2), dp(3), dp(2), dp(3));
+        ambientAudioButton.setBackground(roundRect(0xCC16342F, dp(7), 0x6673E3C6));
+        ambientAudioButton.setContentDescription("Activar o desactivar la grabación de audio ambiente con el teléfono");
+        panel.addView(ambientAudioButton, compactPanelParams());
 
-        mediaDownloadButton = text("VER VIDEOS DJI\nmicroSD \u2192 TEL\u00c9FONO", 9, WHITE, true);
+        mediaDownloadButton = text("VIDEOS DJI · microSD", 7, WHITE, true);
         mediaDownloadButton.setGravity(Gravity.CENTER);
-        mediaDownloadButton.setPadding(dp(4), dp(7), dp(4), dp(7));
-        mediaDownloadButton.setBackground(roundRect(0xCC1B2A32, dp(9), 0x334E6873));
-        panel.addView(mediaDownloadButton, toolParams());
+        mediaDownloadButton.setPadding(dp(2), dp(4), dp(2), dp(4));
+        mediaDownloadButton.setBackground(roundRect(0xCC1B2A32, dp(7), 0x334E6873));
+        mediaDownloadButton.setContentDescription("Ver y descargar videos de la microSD DJI");
+        panel.addView(mediaDownloadButton, compactPanelParams());
 
-        verticalButton = text("ELEGIR VIDEO\nCREAR 9:16", 9, MINT, true);
+        verticalButton = text("CREAR 9:16", 7, MINT, true);
         verticalButton.setGravity(Gravity.CENTER);
-        verticalButton.setPadding(dp(4), dp(7), dp(4), dp(7));
-        verticalButton.setBackground(roundRect(0xCC16342F, dp(9), 0x6673E3C6));
-        panel.addView(verticalButton, toolParams());
+        verticalButton.setPadding(dp(2), dp(4), dp(2), dp(4));
+        verticalButton.setBackground(roundRect(0xCC16342F, dp(7), 0x6673E3C6));
+        verticalButton.setContentDescription("Crear un video vertical 9:16 desde un video DJI");
+        panel.addView(verticalButton, compactPanelParams());
         String savedDjiUri = getSharedPreferences("farusfly_media", MODE_PRIVATE)
                 .getString("last_dji_video_uri", null);
         if (savedDjiUri != null) {
             lastDjiVideo = Uri.parse(savedDjiUri);
-            verticalButton.setText("CREAR 9:16\nÚLTIMO VIDEO DJI");
+            verticalButton.setText("9:16 · ÚLTIMO");
         }
 
-        TextView phoneTitle = text("VISTA EN VIVO DJI", 9, MUTED, true);
-        phoneTitle.setGravity(Gravity.CENTER);
-        phoneTitle.setPadding(0, dp(3), 0, dp(2));
-        panel.addView(phoneTitle, new LinearLayout.LayoutParams(-1, -2));
-
-        recordStatus = text("La vista en vivo se activa al conectar\nEl original DJI 4K/30 se graba en microSD", 8, MUTED, false);
+        recordStatus = text("Vista al conectar\nOriginal 4K en microSD", 7, MUTED, false);
         recordStatus.setGravity(Gravity.CENTER);
-        recordStatus.setPadding(dp(2), dp(2), dp(2), 0);
+        recordStatus.setPadding(dp(1), dp(2), dp(1), 0);
         panel.addView(recordStatus, new LinearLayout.LayoutParams(-1, -2));
 
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(154), -2,
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(126), -2,
                 Gravity.END | Gravity.CENTER_VERTICAL);
-        params.setMargins(0, dp(18), dp(8), dp(10));
+        params.setMargins(0, dp(18), dp(5), dp(10));
         root.addView(panel, params);
+    }
+
+    private LinearLayout.LayoutParams compactPanelParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(3);
+        return params;
     }
 
     private void buildBottomBar(FrameLayout root) {
@@ -600,79 +605,25 @@ public final class DjiFlyActivity extends Activity {
     private boolean setCaptureMode(boolean photoMode) {
         if (cameraCommandPending || mediaBusy || sdRecording) return false;
         photoCaptureMode = photoMode;
-        cameraModeButton.setText(photoMode ? "FOTO ▾" : "VIDEO ▾");
+        cameraModeButton.setText(photoMode ? "FOTO ▾" : "VÍDEO ▾");
         sdRecordStatus.setText(photoMode
-                ? "Fotografía · guardar en microSD DJI"
-                : "Video 4K/30 · microSD");
+                ? "Foto: usa DJI Fly"
+                : "VIDEO 4K/30");
         updateSdControls();
         setStatus(photoMode
-                ? "Modo fotografía seleccionado. El botón principal tomará una foto en la microSD."
-                : "Modo video seleccionado. El botón principal grabará 4K/30 en la microSD.");
+                ? "Modo Foto seleccionado. El Mini 2 no admite disparo desde FarusFly con Mobile SDK V4."
+                : "Modo Vídeo seleccionado. El botón principal graba 4K/30 en la microSD.");
         return true;
     }
 
     private void takeDjiPhoto() {
         if (cameraCommandPending || mediaBusy || sdRecording) return;
-        Aircraft aircraft = connectedAircraft();
-        if (aircraft == null) {
-            showMediaNotice("Mini 2 desconectado", "Conecta el RC-N1, enciende el dron y espera CONECTADO para tomar una foto.");
-            return;
-        }
-        Camera camera = aircraft.getCamera();
-        if (camera == null) {
-            showMediaNotice("Cámara DJI no disponible", "El SDK todavía no detecta la cámara del Mini 2.");
-            return;
-        }
-        cameraCommandPending = true;
-        sdRecordStatus.setText("Preparando fotografía en microSD DJI.");
+        sdRecordStatus.setText("Foto: usa DJI Fly");
         updateSdControls();
-        try {
-            camera.setMode(SettingsDefinitions.CameraMode.SHOOT_PHOTO, modeError -> {
-                if (modeError != null) {
-                    runOnUiThread(() -> {
-                        cameraCommandPending = false;
-                        updateSdControls();
-                        showMediaNotice("No se pudo cambiar a fotografía", safeDjiMessage(modeError));
-                    });
-                    return;
-                }
-                try {
-                    camera.setShootPhotoMode(SettingsDefinitions.ShootPhotoMode.SINGLE, shootModeError -> {
-                        if (shootModeError != null) {
-                            runOnUiThread(() -> {
-                                cameraCommandPending = false;
-                                updateSdControls();
-                                showMediaNotice("No se pudo preparar el disparo", safeDjiMessage(shootModeError));
-                            });
-                            return;
-                        }
-                        uiHandler.postDelayed(() -> {
-                            try {
-                                camera.startShootPhoto(photoError -> runOnUiThread(() -> {
-                                    cameraCommandPending = false;
-                                    updateSdControls();
-                                    if (photoError == null) {
-                                        sdRecordStatus.setText("Fotografía guardada en microSD DJI");
-                                        setStatus("Foto tomada y guardada en la microSD del Mini 2.");
-                                    } else {
-                                        showMediaNotice("DJI no tomó la fotografía", safeDjiMessage(photoError));
-                                    }
-                                }));
-                            } catch (RuntimeException | LinkageError failure) {
-                                failCameraCommand("No se pudo tomar la fotografía",
-                                        "Error del SDK DJI: " + failure.getClass().getSimpleName());
-                            }
-                        }, 1000L);
-                    });
-                } catch (RuntimeException | LinkageError failure) {
-                    failCameraCommand("No se pudo preparar el disparo",
-                            "Error del SDK DJI: " + failure.getClass().getSimpleName());
-                }
-            });
-        } catch (RuntimeException | LinkageError failure) {
-            failCameraCommand("No se pudo abrir el modo fotografía",
-                    "Error del SDK DJI: " + failure.getClass().getSimpleName());
-        }
+        showMediaNotice("Fotografía no compatible desde FarusFly",
+                "DJI Mobile SDK V4 no admite iniciar la captura de fotos en el Mini 2 desde una aplicación. "
+                        + "FarusFly no enviará el comando rechazado ni marcará una foto como guardada. "
+                        + "Para tomar fotografías, abre DJI Fly; puedes volver a FarusFly para grabar video 4K/30.");
     }
 
     private boolean hasAudioPermission() {
@@ -907,7 +858,7 @@ public final class DjiFlyActivity extends Activity {
             sdRecordButton.setBackground(shutterBackground);
             sdRecordButton.setContentDescription(cameraCommandPending ? "Esperando a la cámara DJI"
                     : sdRecording ? "Detener grabación 4K/30"
-                    : photoCaptureMode ? "Tomar fotografía en microSD"
+                    : photoCaptureMode ? "Fotografía no disponible desde FarusFly en Mini 2; abre DJI Fly"
                     : "Iniciar grabación 4K/30 en microSD");
             sdRecordButton.setEnabled(!cameraCommandPending && !mediaBusy);
         }
@@ -917,8 +868,8 @@ public final class DjiFlyActivity extends Activity {
         updateAudioButton();
         if (mediaDownloadButton != null) {
             mediaDownloadButton.setEnabled(!cameraCommandPending && !mediaBusy && !sdRecording);
-            mediaDownloadButton.setText(mediaBusy ? "LEYENDO / DESCARGANDO\nESPERA DJI."
-                    : "VER VIDEOS DJI\nmicroSD \u2192 TEL\u00c9FONO");
+            mediaDownloadButton.setText(mediaBusy ? "CARGANDO DJI…"
+                    : "VIDEOS DJI · microSD");
         }
         if (verticalButton != null) {
             verticalButton.setEnabled(!cameraCommandPending && !mediaBusy && !sdRecording);
@@ -1661,17 +1612,17 @@ public final class DjiFlyActivity extends Activity {
     }
 
     private TextView toolButton(String icon, String label) {
-        TextView button = text(icon + "\n" + label, 11, WHITE, true);
+        TextView button = text(icon + "\n" + label, 9, WHITE, true);
         button.setGravity(Gravity.CENTER);
-        button.setMinHeight(dp(58));
-        button.setPadding(dp(2), dp(7), dp(2), dp(7));
-        button.setBackground(roundRect(0xCC1B2A32, dp(9), 0x334E6873));
+        button.setMinHeight(dp(46));
+        button.setPadding(dp(1), dp(4), dp(1), dp(4));
+        button.setBackground(roundRect(0xCC1B2A32, dp(8), 0x334E6873));
         return button;
     }
 
     private LinearLayout.LayoutParams toolParams() {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(6);
+        params.bottomMargin = dp(4);
         return params;
     }
 

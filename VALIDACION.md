@@ -1,9 +1,9 @@
-# FarusFly 0.9.18 - validación vigente
+# FarusFly 0.9.19 - validación vigente
 
 ## Evidencia disponible en la rama candidata
 
-- La candidata 0.9.18 (versionCode 36) agrega captura AAC desde el teléfono con entrada de voz y respaldo al micrófono estándar, y mezcla de audio/video al descargar el clip más reciente; el video 4K se copia sin recodificación y el original de la tarjeta no se toca.
-- La IA usa ML Kit STREAM_MODE con un objeto dominante y sin clasificación pesada; reduce el intervalo de análisis a 250 ms, reporta ausencia de detecciones y errores reales, y detecta cuadros casi negros. La prueba con imagen real sigue pendiente.
+- La candidata 0.9.19 (versionCode 37) conserva la captura AAC desde el teléfono con entrada de voz y mezcla de audio/video al descargar el clip más reciente; el video 4K se copia sin recodificación y el original de la tarjeta no se toca. También compacta los paneles y evita enviar la orden fotográfica no soportada por Mini 2.
+- La IA usa el detector genérico incluido de ML Kit en STREAM_MODE, toma cuadros de hasta 640 px y analiza cada 250 ms. No se cargó un modelo personalizado entrenado para personas/bicicletas/vehículos: las cajas y etiquetas no prueban superioridad ni estiman metros. La medición de velocidad, precisión, falsos positivos, temperatura y batería en el Honor 400 Pro sigue pendiente.
 - La grabación ambiente del Honor se guarda como pista temporal AAC. Al elegir el video más reciente de la microSD, MediaExtractor/MediaMuxer alinea ambas pistas y guarda una copia con audio en Galería; el original DJI permanece intacto.
 - El modo de entrada de voz del teléfono puede atenuar ruido según el fabricante, pero no elimina de forma garantizada el sonido de hélices. Acercar el teléfono al sujeto o usar un micrófono externo mejora la relación señal/ruido.
 - El cálculo GPX se ejecuta con distancia geodésica y dispone de pruebas unitarias.
@@ -20,11 +20,11 @@
 ## Validación física pendiente
 
 - Instalar y abrir en Honor 400 Pro con Android 16; revisar cierres, permisos, navegación y uso prolongado.
-- Selector compacto Vídeo/Foto: tomar una foto en microSD, iniciar y detener 4K/30 con el botón circular.
+- Selector de captura compacto: confirmar que el modo Foto presenta la limitación de DJI sin enviar `startShootPhoto`; tomar la fotografía desde DJI Fly. Iniciar y detener video 4K/30 desde FarusFly.
 - Probar RC-N1 y Mini 2: registro, vista automática, inicio y detención de grabación 4K/30, estado de la microSD, miniaturas, descarga, detección, alarma sonora y botón para mostrar/ocultar guías 9:16.
 - Conceder RECORD_AUDIO y comprobar MIC TELÉFONO, captura ambiente, parada y mezcla automática del clip más reciente; verificar que el MP4 final tenga pista de audio y el original de microSD permanezca intacto.
 - Verificar controles del Centro con aeronave en tierra; no probar modos de vuelo automáticos.
-- Medir latencia, temperatura, memoria y batería de la IA con video real. Las cajas no detectan distancia ni despejan una ruta.
+- Medir latencia p50/p95, FPS, precisión/recall sobre videos etiquetados de personas, bicicletas y vehículos, consumo y temperatura del Honor 400 Pro. Las cajas actuales no detectan distancia ni despejan una ruta.
 
 ## Límites
 
