@@ -1,4 +1,4 @@
-# FarusFly AI 0.9.13 - Centro DJI + herramientas FarusFly
+# FarusFly AI 0.9.14 - Centro DJI + herramientas FarusFly
 
 Aplicación Android para DJI Mini 2 basada en DJI Mobile SDK V4.18. El Centro de Vuelo reúne funciones accesibles del controlador, cámara y sensores DJI, junto con herramientas creativas y análisis visual experimental de FarusFly.
 
@@ -22,8 +22,9 @@ El piloto sigue siendo responsable de revisar punto de origen, altura RTH, obst�
 
 - El APK abre directamente la pantalla de vuelo. Al conectar el Mini 2, activa la vista DJI automáticamente y reintenta si tarda en llegar el video.
 - La vista DJI conserva toda la imagen; el botón pequeño 9:16 muestra u oculta las dos líneas guía del recorte vertical.
-- IA local experimental: detecta y etiqueta objetos, muestra IDs y un rango visual relativo por tamaño en pantalla, y emite una alarma sonora al entrar en la zona central. El rango no son metros ni sirve para evitar choques.
+- IA local experimental con ML Kit en modo de flujo continuo y seguimiento de un objeto; al quitar clasificación múltiple reduce trabajo por cuadro. Informa si no ve un objeto claro, recibe cuadros negros o encuentra un error. Muestra tamaño aparente, no metros.
 - Se quitó la grabación de la vista del teléfono. La grabación nativa DJI sigue disponible en 4K/30 y guarda el original en la microSD.
+- Audio ambiente opcional desde el micrófono del teléfono durante el video 4K/30 DJI. Al descargar el clip más reciente, combina AAC con el video sin recodificarlo y mantiene intacto el original en la microSD. NoiseSuppressor se activa si el teléfono lo ofrece; puede atenuar ruido, no suprimir por completo las hélices.
 - Studio con simulador GPS local, perfiles para bici/moto, Reverse Reveal AI y ejemplos de QuickShots.
 
 Los perfiles y simulaciones no envían órdenes de vuelo. La alerta IA no estima metros ni es un sistema anticolisión. FarusFly no implementa seguimiento autónomo de sujetos ni evasión de obstáculos.
@@ -36,7 +37,7 @@ La imagen en vivo nunca se recorta: las guías 9:16 se pueden mostrar u ocultar 
 
 ## Compilación y estado
 
-Versión candidata 0.9.13 (versionCode 31). GitHub Actions ejecuta pruebas unitarias, incluido el cálculo del recorte 9:16, y compila un APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI no demuestra que la conexión, cámara, exportación 4K vertical o controles funcionen en el Honor 400 Pro y el Mini 2; esa validación requiere el equipo físico.
+Versión candidata 0.9.14 (versionCode 32). GitHub Actions ejecuta pruebas unitarias y compila un APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI no demuestra que la conexión, cámara, audio sincronizado, IA en video real ni exportación 4K vertical funcionen en el Honor 400 Pro y Mini 2; esa validación requiere el equipo físico.
 
 La clave DJI se configura en CI como secreto `DJI_APP_KEY`; no la añadas al código ni a commits.
 

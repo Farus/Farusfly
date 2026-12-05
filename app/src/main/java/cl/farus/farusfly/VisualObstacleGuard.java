@@ -22,7 +22,7 @@ import java.util.function.BooleanSupplier;
 public final class VisualObstacleGuard {
     public interface StatusListener { void onStatus(String message, boolean alert); }
 
-    private static final long FRAME_INTERVAL_MS = 400;
+    private static final long FRAME_INTERVAL_MS = 250;
     private static final int MAX_FRAME_DIMENSION = 640;
     private final TextureView preview;
     private final ObstacleOverlayView overlay;
@@ -46,8 +46,6 @@ public final class VisualObstacleGuard {
         try {
             ObjectDetectorOptions options = new ObjectDetectorOptions.Builder()
                     .setDetectorMode(ObjectDetectorOptions.STREAM_MODE)
-                    .enableMultipleObjects()
-                    .enableClassification()
                     .build();
             detector = ObjectDetection.getClient(options);
         } catch (RuntimeException error) {
@@ -55,7 +53,7 @@ public final class VisualObstacleGuard {
             return;
         }
         framesAnalyzed = 0;
-        status.onStatus("IA visual iniciando seguimiento de objetos…", false);
+        status.onStatus("IA visual preparando el modelo local; espera unos segundos a que aparezcan los recuadros.", false);
         main.post(frameTask);
     }
 
@@ -89,10 +87,15 @@ public final class VisualObstacleGuard {
             return;
         }
         if (frame == null) {
-            clearAndRetry("IA: la vista está abierta, pero aún no entrega una imagen para analizar.");
+            clearAndRetry("IA: la vista est� abierta, pero a�n no entrega una imagen para analizar.");
             return;
         }
 
+        if (isNearlyBlack(frame)) {
+            frame.recycle();
+            clearAndRetry("IA recibe un cuadro casi negro; revisa que el video DJI muestre la escena antes de analizar.");
+            return;
+        }
         try {
             current.process(InputImage.fromBitmap(frame, 0)).addOnCompleteListener(task -> {
                 try {
@@ -127,23 +130,23 @@ public final class VisualObstacleGuard {
             Integer trackingId = object.getTrackingId();
             String label = object.getLabels().isEmpty() ? "OBJETO" : object.getLabels().get(0).getText();
             String tag = trackingId == null ? label : label + " #" + trackingId;
-            tag += String.format(Locale.ROOT, " · alto %.0f%%", normalized.height() * 100f);
+            tag += String.format(Locale.ROOT, " � alto %.0f%%", normalized.height() * 100f);
             detections.add(new ObstacleOverlayView.Detection(normalized, tag));
         }
         boolean alert = overlay.setDetections(detections, true);
         framesAnalyzed++;
         String result = alert ? "ALERTA VISUAL: objeto detectado en la zona central."
-                : detections.isEmpty() ? "Sin objetos detectados."
-                : "Seguimiento visual activo · objetos: " + detections.size() + ".";
+                : detections.isEmpty() ? "IA activa: el modelo respondi�, pero no detect� un objeto claro en este cuadro. Prueba con un objeto grande, iluminado y cercano."
+                : "Seguimiento visual activo � objetos: " + detections.size() + ".";
         if (!detections.isEmpty()) {
             float apparentHeightPercent = largestObjectHeight * 100f;
-            String relativeRange = apparentHeightPercent >= 38f ? "próximo en imagen"
+            String relativeRange = apparentHeightPercent >= 38f ? "pr�ximo en imagen"
                     : apparentHeightPercent >= 15f ? "distancia media en imagen" : "lejano en imagen";
             result += String.format(Locale.ROOT,
                     " Rango relativo: %s (%.0f%% de alto; no equivale a metros).",
                     relativeRange, apparentHeightPercent);
         }
-        status.onStatus(result + " Imágenes analizadas: " + framesAnalyzed, alert);
+        status.onStatus(result + " Im�genes analizadas: " + framesAnalyzed, alert);
     }
 
     private void clearAndRetry(String message) {
@@ -152,12 +155,31 @@ public final class VisualObstacleGuard {
         main.postDelayed(frameTask, FRAME_INTERVAL_MS);
     }
 
+    private boolean isNearlyBlack(Bitmap frame) {
+        long luminanceSum = 0L;
+        int samples = 0;
+        int stepX = Math.max(1, frame.getWidth() / 8);
+        int stepY = Math.max(1, frame.getHeight() / 8);
+        for (int y = stepY / 2; y < frame.getHeight(); y += stepY) {
+            for (int x = stepX / 2; x < frame.getWidth(); x += stepX) {
+                int pixel = frame.getPixel(x, y);
+                luminanceSum += ((pixel >> 16) & 0xFF) + ((pixel >> 8) & 0xFF) + (pixel & 0xFF);
+                samples++;
+            }
+        }
+        return samples > 0 && luminanceSum / (samples * 3L) < 3L;
+    }
+
     private String modelError(Exception error) {
         if (error instanceof MlKitException) {
-            return "IA: error del modelo (" + ((MlKitException) error).getErrorCode()
-                    + "). Si es el primer uso, comprueba Internet.";
+            MlKitException mlError = (MlKitException) error;
+            String detail = mlError.getMessage();
+            return "IA: error ML Kit " + mlError.getErrorCode()
+                    + (detail == null || detail.trim().isEmpty() ? "." : " � " + detail);
         }
-        return "IA: no se pudo analizar la imagen"
-                + (error == null ? "." : " (" + error.getClass().getSimpleName() + ").");
+        return "IA: no se pudo analizar el cuadro"
+                + (error == null ? "." : " (" + error.getClass().getSimpleName()
+                        + (error.getMessage() == null ? "" : ": " + error.getMessage()) + ").");
     }
 }
+

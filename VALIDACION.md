@@ -2,8 +2,10 @@
 
 ## Evidencia disponible en la rama candidata
 
-- La candidata 0.9.13 (versionCode 31) abre directamente el centro de vuelo DJI y centraliza el registro del SDK DJI por proceso; cierra las suscripciones al destruirse.
-- La IA usa ML Kit con clasificación habilitada, muestra cajas, etiquetas, IDs y tamaño aparente; indica rango visual relativo, no metros. Suena una alarma cuando un objeto entra en la zona central y el botón permite silenciarla.
+- La candidata 0.9.14 (versionCode 32) agrega captura AAC desde el micrófono del teléfono, filtro NoiseSuppressor opcional y mezcla de audio/video al descargar el clip más reciente; el video 4K se copia sin recodificación y el original de la tarjeta no se toca.
+- La IA usa ML Kit STREAM_MODE con un objeto dominante y sin clasificación pesada; reduce el intervalo de análisis a 250 ms, reporta ausencia de detecciones y errores reales, y detecta cuadros casi negros. La prueba con imagen real sigue pendiente.
+- La grabación ambiente del Honor se guarda como pista temporal AAC. Al elegir el video más reciente de la microSD, MediaExtractor/MediaMuxer alinea ambas pistas y guarda una copia con audio en Galería; el original DJI permanece intacto.
+- NoiseSuppressor depende del soporte del teléfono y puede reducir ruido constante, pero no elimina de forma garantizada el sonido de hélices. Acercar el teléfono al sujeto o usar un micrófono externo mejora la relación señal/ruido.
 - El cálculo GPX se ejecuta con distancia geodésica y dispone de pruebas unitarias.
 - El cálculo del recorte 9:16 dispone de pruebas unitarias para la fuente 4K del Mini 2, los extremos del control de encuadre y video ya vertical.
 - Las pruebas del simulador confirman que nunca genera avance real del dron.
@@ -19,6 +21,7 @@
 
 - Instalar y abrir en Honor 400 Pro con Android 16; revisar cierres, permisos, navegación y uso prolongado.
 - Probar RC-N1 y Mini 2: registro, vista automática, inicio y detención de grabación 4K/30, estado de la microSD, miniaturas, descarga, detección, alarma sonora y botón para mostrar/ocultar guías 9:16.
+- Conceder RECORD_AUDIO y comprobar MIC TELÉFONO, captura ambiente, parada y mezcla automática del clip más reciente; verificar que el MP4 final tenga pista de audio y el original de microSD permanezca intacto.
 - Verificar controles del Centro con aeronave en tierra; no probar modos de vuelo automáticos.
 - Medir latencia, temperatura, memoria y batería de la IA con video real. Las cajas no detectan distancia ni despejan una ruta.
 
