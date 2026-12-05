@@ -1317,7 +1317,7 @@ public final class DjiFlyActivity extends Activity {
         String message = media.getFileName() + "\n"
                 + String.format(Locale.ROOT, "%.1f MB · %.0f s", size / (1024f * 1024f),
                         media.getDurationInSeconds())
-                + "\n\nSe copiará el archivo original a Galería  FarusFly."
+                + "\n\nSe copiará el archivo original a Galería → FarusFly."
                 + (syncAmbientAudio
                         ? "\n\nTambién se mezclará automáticamente el audio ambiente del teléfono con este video."
                         : "");
