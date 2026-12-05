@@ -2,7 +2,6 @@ package cl.farus.farusfly;
 
 import android.content.Context;
 import android.media.MediaRecorder;
-import android.media.audiofx.NoiseSuppressor;
 import android.os.Build;
 import android.os.SystemClock;
 import java.io.File;
@@ -23,43 +22,59 @@ final class AmbientAudioCapture {
     }
 
     private MediaRecorder recorder;
-    private NoiseSuppressor noiseSuppressor;
     private File audioFile;
     private long audioStartElapsedNanos;
-    private boolean noiseSuppressionEnabled;
+    private boolean voiceInputSelected;
 
     void start(Context context, File directory) throws IOException {
         if (recorder != null) throw new IllegalStateException("Audio is already recording");
-        if (!directory.exists() && !directory.mkdirs()) throw new IOException("No se pudo crear la carpeta de audio.");
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw new IOException("No se pudo crear la carpeta de audio.");
+        }
         audioFile = new File(directory, "FarusFly_ambiente_" + System.currentTimeMillis() + ".m4a");
         MediaRecorder created = Build.VERSION.SDK_INT >= 31
                 ? new MediaRecorder(context) : new MediaRecorder();
         try {
-            created.setAudioSource(MediaRecorder.AudioSource.MIC);
-            created.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-            created.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-            created.setAudioChannels(1);
-            created.setAudioSamplingRate(48_000);
-            created.setAudioEncodingBitRate(96_000);
-            created.setOutputFile(audioFile.getAbsolutePath());
-            created.prepare();
+            try {
+                prepareAndStart(created, MediaRecorder.AudioSource.VOICE_RECOGNITION);
+                voiceInputSelected = true;
+            } catch (IOException | RuntimeException voiceInputFailure) {
+                try {
+                    created.reset();
+                } catch (RuntimeException resetFailure) {
+                    voiceInputFailure.addSuppressed(resetFailure);
+                    throw voiceInputFailure;
+                }
+                prepareAndStart(created, MediaRecorder.AudioSource.MIC);
+                voiceInputSelected = false;
+            }
             recorder = created;
-            enableNoiseSuppression(created.getAudioSessionId());
-            created.start();
             audioStartElapsedNanos = SystemClock.elapsedRealtimeNanos();
         } catch (IOException | RuntimeException failure) {
-            releaseEffect();
             try { created.reset(); } catch (RuntimeException ignored) { }
             try { created.release(); } catch (RuntimeException ignored) { }
             recorder = null;
+            voiceInputSelected = false;
             if (audioFile != null) audioFile.delete();
             audioFile = null;
             if (failure instanceof IOException) throw (IOException) failure;
-            throw new IOException("No se pudo iniciar el micr�fono: " + failure.getClass().getSimpleName(), failure);
+            throw new IOException("No se pudo iniciar el micrófono: " + failure.getClass().getSimpleName(), failure);
         }
     }
 
-    boolean isNoiseSuppressionEnabled() { return noiseSuppressionEnabled; }
+    private void prepareAndStart(MediaRecorder recorder, int source) throws IOException {
+        recorder.setAudioSource(source);
+        recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+        recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+        recorder.setAudioChannels(1);
+        recorder.setAudioSamplingRate(48_000);
+        recorder.setAudioEncodingBitRate(96_000);
+        recorder.setOutputFile(audioFile.getAbsolutePath());
+        recorder.prepare();
+        recorder.start();
+    }
+
+    boolean isVoiceInputSelected() { return voiceInputSelected; }
 
     Session stop(long videoStartElapsedNanos) {
         MediaRecorder active = recorder;
@@ -72,7 +87,6 @@ final class AmbientAudioCapture {
             } catch (RuntimeException ignored) {
                 usable = false;
             } finally {
-                releaseEffect();
                 try { active.reset(); } catch (RuntimeException ignored) { }
                 try { active.release(); } catch (RuntimeException ignored) { }
             }
@@ -82,6 +96,7 @@ final class AmbientAudioCapture {
         if (!usable && audioFile != null) audioFile.delete();
         audioFile = null;
         audioStartElapsedNanos = 0L;
+        voiceInputSelected = false;
         return session;
     }
 
@@ -93,34 +108,9 @@ final class AmbientAudioCapture {
             try { active.reset(); } catch (RuntimeException ignored) { }
             try { active.release(); } catch (RuntimeException ignored) { }
         }
-        releaseEffect();
         if (audioFile != null) audioFile.delete();
         audioFile = null;
         audioStartElapsedNanos = 0L;
-    }
-
-    private void enableNoiseSuppression(int audioSessionId) {
-        noiseSuppressionEnabled = false;
-        if (!NoiseSuppressor.isAvailable()) return;
-        try {
-            noiseSuppressor = NoiseSuppressor.create(audioSessionId);
-            if (noiseSuppressor != null) {
-                noiseSuppressor.setEnabled(true);
-                noiseSuppressionEnabled = noiseSuppressor.getEnabled();
-            }
-        } catch (RuntimeException ignored) {
-            releaseEffect();
-        }
-    }
-
-    private void releaseEffect() {
-        NoiseSuppressor effect = noiseSuppressor;
-        noiseSuppressor = null;
-        noiseSuppressionEnabled = false;
-        if (effect != null) {
-            try { effect.setEnabled(false); } catch (RuntimeException ignored) { }
-            try { effect.release(); } catch (RuntimeException ignored) { }
-        }
+        voiceInputSelected = false;
     }
 }
-

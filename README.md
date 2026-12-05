@@ -1,4 +1,4 @@
-# FarusFly AI 0.9.17 - Centro DJI + herramientas FarusFly
+# FarusFly AI 0.9.18 - Centro DJI + herramientas FarusFly
 
 Aplicación Android para DJI Mini 2 basada en DJI Mobile SDK V4.18. El Centro de Vuelo reúne funciones accesibles del controlador, cámara y sensores DJI, junto con herramientas creativas y análisis visual experimental de FarusFly.
 
@@ -24,7 +24,7 @@ El piloto sigue siendo responsable de revisar punto de origen, altura RTH, obst�
 - La vista DJI conserva toda la imagen; el botón pequeño 9:16 muestra u oculta las dos líneas guía del recorte vertical.
 - IA local experimental con ML Kit en modo de flujo continuo y seguimiento de un objeto; al quitar clasificación múltiple reduce trabajo por cuadro. Informa si no ve un objeto claro, recibe cuadros negros o encuentra un error. Muestra tamaño aparente, no metros.
 - Se quitó la grabación de la vista del teléfono. La grabación nativa DJI sigue disponible en 4K/30 y guarda el original en la microSD.
-- Audio ambiente opcional desde el micrófono del teléfono durante el video 4K/30 DJI. Al descargar el clip más reciente, combina AAC con el video sin recodificarlo y mantiene intacto el original en la microSD. NoiseSuppressor se activa si el teléfono lo ofrece; puede atenuar ruido, no suprimir por completo las hélices.
+- Audio ambiente opcional desde el micrófono del teléfono durante el video 4K/30 DJI. Al descargar el clip más reciente, combina AAC con el video sin recodificarlo y mantiene intacto el original en la microSD. El audio solicita la entrada de voz del teléfono y vuelve al micrófono estándar si esa entrada no funciona. El procesamiento del fabricante puede atenuar ruido, pero no garantiza eliminar las hélices.
 - Studio con simulador GPS local, perfiles para bici/moto, Reverse Reveal AI y ejemplos de QuickShots.
 
 Los perfiles y simulaciones no envían órdenes de vuelo. La alerta IA no estima metros ni es un sistema anticolisión. FarusFly no implementa seguimiento autónomo de sujetos ni evasión de obstáculos.
@@ -45,6 +45,6 @@ La clave DJI se configura en CI como secreto `DJI_APP_KEY`; no la añadas al có
 
 Consulta [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md) para la matriz funcional, investigación de modelos, licencias, pruebas y criterios comerciales.
 
-## Novedades 0.9.17
+## Novedades 0.9.18
 
 La pantalla DJI incorpora un selector pequeño de **Vídeo 4K/30** y **Fotografía**. El botón circular grande inicia y detiene el video en modo vídeo, y toma una foto al seleccionar fotografía. La app cambia el modo de la cámara DJI antes de disparar. La compilación automática verifica el código; el disparo real requiere probar el Mini 2 y la microSD conectados.

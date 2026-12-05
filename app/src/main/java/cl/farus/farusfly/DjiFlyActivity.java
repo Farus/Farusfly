@@ -636,10 +636,19 @@ public final class DjiFlyActivity extends Activity {
                     });
                     return;
                 }
-                uiHandler.postDelayed(() -> {
-                    try {
-                        camera.startShootPhoto(SettingsDefinitions.ShootPhotoMode.SINGLE, photoError ->
-                                runOnUiThread(() -> {
+                try {
+                    camera.setShootPhotoMode(SettingsDefinitions.ShootPhotoMode.SINGLE, shootModeError -> {
+                        if (shootModeError != null) {
+                            runOnUiThread(() -> {
+                                cameraCommandPending = false;
+                                updateSdControls();
+                                showMediaNotice("No se pudo preparar el disparo", safeDjiMessage(shootModeError));
+                            });
+                            return;
+                        }
+                        uiHandler.postDelayed(() -> {
+                            try {
+                                camera.startShootPhoto(photoError -> runOnUiThread(() -> {
                                     cameraCommandPending = false;
                                     updateSdControls();
                                     if (photoError == null) {
@@ -649,11 +658,16 @@ public final class DjiFlyActivity extends Activity {
                                         showMediaNotice("DJI no tomó la fotografía", safeDjiMessage(photoError));
                                     }
                                 }));
-                    } catch (RuntimeException | LinkageError failure) {
-                        failCameraCommand("No se pudo tomar la fotografía",
-                                "Error del SDK DJI: " + failure.getClass().getSimpleName());
-                    }
-                }, 1000L);
+                            } catch (RuntimeException | LinkageError failure) {
+                                failCameraCommand("No se pudo tomar la fotografía",
+                                        "Error del SDK DJI: " + failure.getClass().getSimpleName());
+                            }
+                        }, 1000L);
+                    });
+                } catch (RuntimeException | LinkageError failure) {
+                    failCameraCommand("No se pudo preparar el disparo",
+                            "Error del SDK DJI: " + failure.getClass().getSimpleName());
+                }
             });
         } catch (RuntimeException | LinkageError failure) {
             failCameraCommand("No se pudo abrir el modo fotografía",
@@ -762,9 +776,9 @@ public final class DjiFlyActivity extends Activity {
                                     : "Grabación nativa 4K/30 iniciada en la microSD. El encuadre se guarda horizontal.");
                             if (ambientAudioEnabled) {
                                 setStatus("Grabando video 4K/30 en microSD y audio ambiente del teléfono. "
-                                        + (ambientAudioCapture.isNoiseSuppressionEnabled()
-                                                ? "El filtro del teléfono está activo; atenúa ruido, no elimina las hélices."
-                                                : "El teléfono no ofrece el filtro antirruido; las hélices pueden seguir oyéndose."));
+                                        + (ambientAudioCapture.isVoiceInputSelected()
+                                                ? "Se solicita entrada de voz al teléfono; su procesamiento puede atenuar ruido, pero no garantiza quitar las hélices."
+                                                : "Se usa el micrófono estándar; las hélices pueden seguir oyéndose."));
                             }
                         } else {
                             ambientAudioCapture.cancel();
