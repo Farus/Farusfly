@@ -143,11 +143,11 @@ public final class DjiFlyActivity extends Activity {
             usbPermissionPending = false;
             UsbAccessory accessory = findDjiAccessory();
             if (accessory == null) {
-                setStatus("El control se desconectó del USB. Vuelve a conectar el cable.");
+                updateLink("El control se desconectó del USB. Vuelve a conectar el cable.");
             } else if (usbManager.hasPermission(accessory)) {
                 connectDji();
             } else {
-                setStatus("Android no concedió acceso USB. Pulsa CONECTAR y elige Permitir.");
+                updateLink("Android no concedió acceso USB. Pulsa CONECTAR y elige Permitir.");
             }
         }
     };
@@ -162,6 +162,11 @@ public final class DjiFlyActivity extends Activity {
             previousInterruption = diagnostics.previousInterruption();
             diagnostics.record("inicio de pantalla DJI Fly " + BuildConfig.VERSION_NAME);
             createFlightScreen(previousInterruption);
+            Intent launchIntent = getIntent();
+            if (launchIntent != null
+                    && UsbManager.ACTION_USB_ACCESSORY_ATTACHED.equals(launchIntent.getAction())) {
+                uiHandler.post(() -> { if (!isDestroyed()) connectDji(); });
+            }
         } catch (Throwable failure) {
             showStartupFallback(failure);
         }
@@ -554,7 +559,11 @@ public final class DjiFlyActivity extends Activity {
         diagnostics.record("detección del control USB");
         UsbAccessory accessory = findDjiAccessory();
         if (accessory == null) {
-            updateLink("Android no detecta el control DJI por USB. Cierra DJI Fly y vuelve a conectar el cable.");
+            String detected = describeAttachedUsbAccessory();
+            updateLink(detected.isEmpty()
+                    ? "Android no ve el control por USB-AOA. Cierra DJI Fly y vuelve a conectar RC-N1 al teléfono."
+                    : "Android detecta un accesorio USB (" + detected + "), pero no lo identifica como DJI.");
+            diagnostics.record(detected.isEmpty() ? "USB AOA no enumerado" : "USB AOA con descriptor no DJI: " + detected);
             return;
         }
         if (!usbManager.hasPermission(accessory)) {
@@ -591,9 +600,29 @@ public final class DjiFlyActivity extends Activity {
         UsbAccessory[] accessories = usbManager == null ? null : usbManager.getAccessoryList();
         if (accessories == null) return null;
         for (UsbAccessory accessory : accessories) {
-            if ("DJI".equalsIgnoreCase(accessory.getManufacturer())) return accessory;
+            String manufacturer = accessory.getManufacturer();
+            String model = accessory.getModel();
+            String description = accessory.getDescription();
+            if (containsDjiName(manufacturer) || containsDjiName(model) || containsDjiName(description)) {
+                return accessory;
+            }
         }
         return null;
+    }
+
+    private boolean containsDjiName(String value) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains("dji");
+    }
+
+    private String describeAttachedUsbAccessory() {
+        UsbAccessory[] accessories = usbManager == null ? null : usbManager.getAccessoryList();
+        if (accessories == null || accessories.length == 0) return "";
+        UsbAccessory accessory = accessories[0];
+        String manufacturer = accessory.getManufacturer();
+        String model = accessory.getModel();
+        String label = ((manufacturer == null || manufacturer.isEmpty()) ? "" : manufacturer)
+                + ((model == null || model.isEmpty()) ? "" : " " + model);
+        return label.trim();
     }
 
     private void toggleAi() {
