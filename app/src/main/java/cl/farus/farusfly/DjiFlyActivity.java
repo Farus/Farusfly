@@ -120,6 +120,20 @@ public final class DjiFlyActivity extends Activity {
     private boolean pendingRecordAfterAudioPermission;
     private long djiRecordingStartElapsedNanos;
     private boolean sdRecording;
+    private final Runnable sdRecordingClock = new Runnable() {
+        @Override public void run() {
+            if (!sdRecording || sdRecordStatus == null) return;
+            long elapsedSeconds = Math.max(0L,
+                    (SystemClock.elapsedRealtimeNanos() - djiRecordingStartElapsedNanos) / 1_000_000_000L);
+            long minutes = elapsedSeconds / 60L;
+            long seconds = elapsedSeconds % 60L;
+            sdRecordStatus.setText(String.format(Locale.ROOT,
+                    "● GRABANDO %02d:%02d · 4K/30", minutes, seconds));
+            sdRecordStatus.setContentDescription(String.format(Locale.ROOT,
+                    "Grabando en microSD, %d minutos y %d segundos", minutes, seconds));
+            uiHandler.postDelayed(this, 1000L);
+        }
+    };
     private boolean cameraCommandPending;
     private static final long PHOTO_MODE_SETTLE_DELAY_MS = 2000L;
     private static final long PHOTO_CAPTURE_TIMEOUT_MS = 20000L;
@@ -1188,12 +1202,10 @@ public final class DjiFlyActivity extends Activity {
                             return;
                         }
                     }
-                    final long recordRequestElapsedNanos = SystemClock.elapsedRealtimeNanos();
                     try {
                         camera.startRecordVideo(recordError -> {
-                            final long recordAcknowledgedElapsedNanos = SystemClock.elapsedRealtimeNanos();
-                            final long estimatedVideoStartElapsedNanos = recordRequestElapsedNanos
-                                    + (recordAcknowledgedElapsedNanos - recordRequestElapsedNanos) / 2L;
+                            // Successful DJI callback is the best available camera-start clock.
+                            final long estimatedVideoStartElapsedNanos = SystemClock.elapsedRealtimeNanos();
                             runOnUiThread(() -> {
                         cameraCommandPending = false;
                         if (recordError == null) {
@@ -1205,6 +1217,7 @@ public final class DjiFlyActivity extends Activity {
                             setStatus(ambientAudioEnabled
                                     ? "Video 4K/30 en microSD y audio ambiente del teléfono grabándose en paralelo."
                                     : "Grabación nativa 4K/30 iniciada en la microSD. El encuadre se guarda horizontal.");
+                            startSdRecordingClock();
                             if (ambientAudioEnabled) {
                                 setStatus("Grabando video 4K/30 en microSD y audio ambiente del teléfono. "
                                         + (ambientAudioCapture.isVoiceInputSelected()
@@ -1250,6 +1263,7 @@ public final class DjiFlyActivity extends Activity {
                 runOnUiThread(() -> {
                     cameraCommandPending = false;
                     if (error == null) {
+                        uiHandler.removeCallbacks(sdRecordingClock);
                         sdRecording = false;
                         AmbientAudioCapture.Session completedAudio = ambientAudioEnabled
                                 ? ambientAudioCapture.stop(djiRecordingStartElapsedNanos,
@@ -1333,6 +1347,11 @@ public final class DjiFlyActivity extends Activity {
             showMediaNotice(title, message);
         });
     }
+    private void startSdRecordingClock() {
+        uiHandler.removeCallbacks(sdRecordingClock);
+        sdRecordingClock.run();
+    }
+
     private void updateSdControls() {
         if (sdRecordButton != null) {
             boolean photoShutter = (photoCaptureMode || frameCaptureMode) && !sdRecording;
@@ -2198,6 +2217,7 @@ public final class DjiFlyActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        uiHandler.removeCallbacks(sdRecordingClock);
         try { unregisterReceiver(usbPermissionReceiver); } catch (IllegalArgumentException ignored) { }
         cancelMediaListTimeout();
         clearMediaStateListener();

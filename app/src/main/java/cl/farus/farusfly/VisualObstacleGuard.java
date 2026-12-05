@@ -49,6 +49,12 @@ public final class VisualObstacleGuard {
     private volatile ObjectDetector detector;
     private volatile boolean running;
     private int framesAnalyzed;
+    private int uniformSurfaceFrames;
+
+    private static final class FrameAppearance {
+        final boolean lowTexture;
+        FrameAppearance(boolean lowTexture) { this.lowTexture = lowTexture; }
+    }
 
     public VisualObstacleGuard(TextureView preview, ObstacleOverlayView overlay,
                                BooleanSupplier hasRecentFrame, StatusListener status) {
@@ -63,6 +69,7 @@ public final class VisualObstacleGuard {
         running = true;
         long token = generation.incrementAndGet();
         framesAnalyzed = 0;
+        uniformSurfaceFrames = 0;
         status.onStatus("IA local: cargando EfficientDet-Lite2…", false);
         inferenceExecutor.execute(() -> initializeDetector(token));
     }
@@ -106,6 +113,7 @@ public final class VisualObstacleGuard {
 
     public void stop() {
         running = false;
+        uniformSurfaceFrames = 0;
         generation.incrementAndGet();
         main.removeCallbacks(frameTask);
         ObjectDetector previous = detector;
@@ -164,9 +172,10 @@ public final class VisualObstacleGuard {
                 ObjectDetectorResult result = current.detect(new BitmapImageBuilder(frame).build());
                 int frameWidth = frame.getWidth();
                 int frameHeight = frame.getHeight();
+                FrameAppearance appearance = analyzeFrameAppearance(frame);
                 main.post(() -> {
                     if (!isCurrent(token) || detector != current) return;
-                    showDetections(result, frameWidth, frameHeight);
+                    showDetections(result, frameWidth, frameHeight, appearance);
                     main.postDelayed(frameTask, FRAME_INTERVAL_MS);
                 });
             } catch (Exception | LinkageError error) {
@@ -183,10 +192,16 @@ public final class VisualObstacleGuard {
         });
     }
 
-    private void showDetections(ObjectDetectorResult result, int width, int height) {
+    private void showDetections(ObjectDetectorResult result, int width, int height,
+                                FrameAppearance appearance) {
         List<ObstacleOverlayView.Detection> detections = new ArrayList<>();
         Set<String> classes = new LinkedHashSet<>();
         float largestObjectHeight = 0f;
+        float largestObjectCoverage = 0f;
+        String largestObjectLabel = "OBJETO";
+        if (appearance.lowTexture) uniformSurfaceFrames++;
+        else uniformSurfaceFrames = 0;
+        boolean uniformSurfaceAlert = uniformSurfaceFrames >= 2;
         for (Detection object : result.detections()) {
             RectF box = object.boundingBox();
             RectF normalized = new RectF(box.left / (float) width, box.top / (float) height,
@@ -201,15 +216,34 @@ public final class VisualObstacleGuard {
             classes.add(label);
             String tag = String.format(Locale.ROOT, "%s %.0f%%", label, confidence * 100f);
             largestObjectHeight = Math.max(largestObjectHeight, normalized.height());
+            float coverage = normalized.width() * normalized.height();
+            if (coverage > largestObjectCoverage) {
+                largestObjectCoverage = coverage;
+                largestObjectLabel = label;
+            }
             detections.add(new ObstacleOverlayView.Detection(normalized, tag));
         }
 
-        boolean alert = overlay.setDetections(detections, true);
+        boolean largeObjectAlert = largestObjectCoverage >= 0.55f;
+        List<ObstacleOverlayView.Detection> overlayDetections = new ArrayList<>(detections);
+        if (uniformSurfaceAlert) {
+            overlayDetections.add(new ObstacleOverlayView.Detection(
+                    new RectF(0f, 0f, 1f, 1f), "SUPERFICIE SIN TEXTURA"));
+        }
+        boolean alert = overlay.setDetections(overlayDetections, true)
+                || largeObjectAlert || uniformSurfaceAlert;
         framesAnalyzed++;
         String summary;
-        if (alert) {
+        if (uniformSurfaceAlert) {
+            summary = "ALERTA PREVENTIVA: imagen casi completa sin textura; posible pared u otra superficie. "
+                    + "Reduce el avance y toma control manual.";
+        } else if (largeObjectAlert) {
+            summary = String.format(Locale.ROOT,
+                    "ALERTA PREVENTIVA: %s ocupa %.0f%% del encuadre. Reduce el avance y maniobra manualmente.",
+                    largestObjectLabel, largestObjectCoverage * 100f);
+        } else if (alert) {
             summary = "ALERTA VISUAL: " + String.join(", ", classes)
-                    + " cruza la zona central; no controla el dron.";
+                    + " cruza la zona central; reduce el avance y maniobra manualmente.";
         } else if (detections.isEmpty()) {
             summary = "IA Lite2: no encontró una clase COCO clara en este cuadro.";
         } else {
@@ -220,8 +254,53 @@ public final class VisualObstacleGuard {
             summary += String.format(Locale.ROOT, " Tamaño aparente %.0f%% del cuadro.",
                     largestObjectHeight * 100f);
         }
-        summary += " Árboles/ramas fuera del modelo; distancia en metros no validada.";
+        summary += " Sin distancia validada ni frenado automático; árboles/ramas no están cubiertos por el modelo.";
         status.onStatus(summary, alert);
+    }
+
+    private FrameAppearance analyzeFrameAppearance(Bitmap frame) {
+        final int columns = 32;
+        final int rows = 18;
+        int[] luminance = new int[columns * rows];
+        double sum = 0d;
+        double sumSquared = 0d;
+        for (int row = 0; row < rows; row++) {
+            int y = Math.min(frame.getHeight() - 1,
+                    Math.round((row + 0.5f) * frame.getHeight() / rows));
+            for (int column = 0; column < columns; column++) {
+                int x = Math.min(frame.getWidth() - 1,
+                        Math.round((column + 0.5f) * frame.getWidth() / columns));
+                int pixel = frame.getPixel(x, y);
+                int red = (pixel >> 16) & 0xFF;
+                int green = (pixel >> 8) & 0xFF;
+                int blue = pixel & 0xFF;
+                int light = (red * 299 + green * 587 + blue * 114) / 1000;
+                luminance[row * columns + column] = light;
+                sum += light;
+                sumSquared += light * light;
+            }
+        }
+        double count = luminance.length;
+        double mean = sum / count;
+        double variance = Math.max(0d, sumSquared / count - mean * mean);
+        double standardDeviation = Math.sqrt(variance);
+        int edges = 0;
+        int comparisons = 0;
+        for (int row = 0; row < rows; row++) {
+            for (int column = 0; column < columns; column++) {
+                int current = luminance[row * columns + column];
+                if (column + 1 < columns) {
+                    comparisons++;
+                    if (Math.abs(current - luminance[row * columns + column + 1]) >= 18) edges++;
+                }
+                if (row + 1 < rows) {
+                    comparisons++;
+                    if (Math.abs(current - luminance[(row + 1) * columns + column]) >= 18) edges++;
+                }
+            }
+        }
+        double edgeFraction = comparisons == 0 ? 1d : edges / (double) comparisons;
+        return new FrameAppearance(standardDeviation <= 22d && edgeFraction <= 0.08d);
     }
 
     static String spanishLabel(String label) {
@@ -238,6 +317,7 @@ public final class VisualObstacleGuard {
     }
 
     private void clearAndRetry(String message, long delayMs) {
+        uniformSurfaceFrames = 0;
         overlay.setDetections(Collections.emptyList(), true);
         status.onStatus(message, false);
         main.postDelayed(frameTask, delayMs);
