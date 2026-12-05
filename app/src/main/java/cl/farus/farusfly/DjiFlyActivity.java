@@ -693,8 +693,12 @@ public final class DjiFlyActivity extends Activity {
                             try {
                                 camera.startShootPhoto(photoError -> uiHandler.post(() -> {
                                     if (isDestroyed() || requestToken != photoCaptureToken || !cameraCommandPending) return;
+                                    if (photoError != null) {
+                                        failPhotoCapture(requestToken, "El Mini 2 rechazó la foto", photoError);
+                                        return;
+                                    }
                                     finishPhotoCaptureRequest(requestToken);
-                                    if (photoError == null) {
+                                    {
                                         diagnostics.record("el Mini 2 confirmó el comando de foto");
                                         sdRecordStatus.setText("FOTO DJI · microSD");
                                         setStatus("El Mini 2 confirmó el disparo. Verifica la imagen en la microSD del dron.");
@@ -706,8 +710,6 @@ public final class DjiFlyActivity extends Activity {
                                         }
                                         android.widget.Toast.makeText(this,
                                                 "Disparo confirmado por DJI", android.widget.Toast.LENGTH_SHORT).show();
-                                    } else {
-                                        failPhotoCapture(requestToken, "El Mini 2 rechazó la foto", photoError);
                                     }
                                 }));
                             } catch (RuntimeException | LinkageError error) {
