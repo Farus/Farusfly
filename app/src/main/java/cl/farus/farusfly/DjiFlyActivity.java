@@ -41,6 +41,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ProgressBar;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
@@ -96,6 +97,8 @@ public final class DjiFlyActivity extends Activity {
     private boolean usbPermissionPending;
     private Uri lastDjiVideo;
     private TextView sdRecordButton, sdRecordStatus, mediaDownloadButton, verticalButton;
+    private TextView cameraModeButton;
+    private boolean photoCaptureMode;
     private final AmbientAudioCapture ambientAudioCapture = new AmbientAudioCapture();
     private AmbientAudioCapture.Session pendingAudioSession;
     private boolean ambientAudioEnabled = true;
@@ -223,6 +226,7 @@ public final class DjiFlyActivity extends Activity {
 
         connectButton.setOnClickListener(view -> connectDji());
         aiButton.setOnClickListener(view -> toggleAi());
+        cameraModeButton.setOnClickListener(view -> showCameraModeMenu());
         sdRecordButton.setOnClickListener(view -> toggleSdRecording());
         ambientAudioButton.setOnClickListener(view -> toggleAmbientAudio());
         mediaDownloadButton.setOnClickListener(view -> browseSdVideos());
@@ -339,11 +343,28 @@ public final class DjiFlyActivity extends Activity {
         djiTitle.setGravity(Gravity.CENTER);
         panel.addView(djiTitle, spaced(-1, 0, 0, dp(3)));
 
-        sdRecordButton = text("\u25cf  GRABAR DJI\n4K/30 \u00b7 microSD", 10, 0xFFFF7777, true);
+        cameraModeButton = text("VIDEO ▾", 8, MINT, true);
+        cameraModeButton.setGravity(Gravity.CENTER);
+        cameraModeButton.setPadding(dp(8), dp(4), dp(8), dp(4));
+        cameraModeButton.setContentDescription("Elegir modo de cámara: vídeo o fotografía");
+        cameraModeButton.setBackground(roundRect(0xCC1B2A32, dp(8), 0x334E6873));
+        LinearLayout.LayoutParams modeParams = new LinearLayout.LayoutParams(-2, -2);
+        modeParams.gravity = Gravity.CENTER_HORIZONTAL;
+        modeParams.bottomMargin = dp(5);
+        panel.addView(cameraModeButton, modeParams);
+
+        sdRecordButton = text("●", 28, 0xFFFF7777, true);
         sdRecordButton.setGravity(Gravity.CENTER);
-        sdRecordButton.setPadding(dp(5), dp(8), dp(5), dp(8));
-        sdRecordButton.setBackground(roundRect(0xFF3A2026, dp(10), 0xFFFF7777));
-        panel.addView(sdRecordButton, toolParams());
+        GradientDrawable shutterBackground = new GradientDrawable();
+        shutterBackground.setShape(GradientDrawable.OVAL);
+        shutterBackground.setColor(0xFF3A2026);
+        shutterBackground.setStroke(dp(2), 0xFFFF7777);
+        sdRecordButton.setBackground(shutterBackground);
+        sdRecordButton.setContentDescription("Iniciar grabación DJI 4K/30");
+        LinearLayout.LayoutParams shutterParams = new LinearLayout.LayoutParams(dp(62), dp(62));
+        shutterParams.gravity = Gravity.CENTER_HORIZONTAL;
+        shutterParams.bottomMargin = dp(4);
+        panel.addView(sdRecordButton, shutterParams);
 
         sdRecordStatus = text("Nativo DJI \u00b7 horizontal", 8, MUTED, false);
         sdRecordStatus.setGravity(Gravity.CENTER);
@@ -566,6 +587,80 @@ public final class DjiFlyActivity extends Activity {
         }
     }
 
+    private void showCameraModeMenu() {
+        if (cameraCommandPending || mediaBusy || sdRecording) return;
+        PopupMenu menu = new PopupMenu(this, cameraModeButton);
+        menu.getMenu().setGroupCheckable(0, true, true);
+        menu.getMenu().add(0, 0, 0, "Vídeo 4K/30").setChecked(!photoCaptureMode);
+        menu.getMenu().add(0, 1, 1, "Fotografía").setChecked(photoCaptureMode);
+        menu.setOnMenuItemClickListener(item -> setCaptureMode(item.getItemId() == 1));
+        menu.show();
+    }
+
+    private boolean setCaptureMode(boolean photoMode) {
+        if (cameraCommandPending || mediaBusy || sdRecording) return false;
+        photoCaptureMode = photoMode;
+        cameraModeButton.setText(photoMode ? "FOTO ▾" : "VIDEO ▾");
+        sdRecordStatus.setText(photoMode
+                ? "Fotografía · guardar en microSD DJI"
+                : "Video 4K/30 · microSD");
+        updateSdControls();
+        setStatus(photoMode
+                ? "Modo fotografía seleccionado. El botón principal tomará una foto en la microSD."
+                : "Modo video seleccionado. El botón principal grabará 4K/30 en la microSD.");
+        return true;
+    }
+
+    private void takeDjiPhoto() {
+        if (cameraCommandPending || mediaBusy || sdRecording) return;
+        Aircraft aircraft = connectedAircraft();
+        if (aircraft == null) {
+            showMediaNotice("Mini 2 desconectado", "Conecta el RC-N1, enciende el dron y espera CONECTADO para tomar una foto.");
+            return;
+        }
+        Camera camera = aircraft.getCamera();
+        if (camera == null) {
+            showMediaNotice("Cámara DJI no disponible", "El SDK todavía no detecta la cámara del Mini 2.");
+            return;
+        }
+        cameraCommandPending = true;
+        sdRecordStatus.setText("Preparando fotografía en microSD DJI.");
+        updateSdControls();
+        try {
+            camera.setMode(SettingsDefinitions.CameraMode.SHOOT_PHOTO, modeError -> {
+                if (modeError != null) {
+                    runOnUiThread(() -> {
+                        cameraCommandPending = false;
+                        updateSdControls();
+                        showMediaNotice("No se pudo cambiar a fotografía", safeDjiMessage(modeError));
+                    });
+                    return;
+                }
+                uiHandler.postDelayed(() -> {
+                    try {
+                        camera.startShootPhoto(SettingsDefinitions.ShootPhotoMode.SINGLE, photoError ->
+                                runOnUiThread(() -> {
+                                    cameraCommandPending = false;
+                                    updateSdControls();
+                                    if (photoError == null) {
+                                        sdRecordStatus.setText("Fotografía guardada en microSD DJI");
+                                        setStatus("Foto tomada y guardada en la microSD del Mini 2.");
+                                    } else {
+                                        showMediaNotice("DJI no tomó la fotografía", safeDjiMessage(photoError));
+                                    }
+                                }));
+                    } catch (RuntimeException | LinkageError failure) {
+                        failCameraCommand("No se pudo tomar la fotografía",
+                                "Error del SDK DJI: " + failure.getClass().getSimpleName());
+                    }
+                }, 1000L);
+            });
+        } catch (RuntimeException | LinkageError failure) {
+            failCameraCommand("No se pudo abrir el modo fotografía",
+                    "Error del SDK DJI: " + failure.getClass().getSimpleName());
+        }
+    }
+
     private boolean hasAudioPermission() {
         return ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 == PackageManager.PERMISSION_GRANTED;
@@ -577,7 +672,7 @@ public final class DjiFlyActivity extends Activity {
             ambientAudioEnabled = false;
             getSharedPreferences("farusfly_media", MODE_PRIVATE).edit()
                     .putBoolean("ambient_audio_enabled", false).apply();
-            setStatus("Audio ambiente desactivado; el video seguir� grab�ndose en la microSD.");
+            setStatus("Audio ambiente desactivado; el video seguirá grabándose en la microSD.");
         } else if (!hasAudioPermission()) {
             pendingAudioEnable = true;
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_PERMISSION);
@@ -586,14 +681,14 @@ public final class DjiFlyActivity extends Activity {
             ambientAudioEnabled = true;
             getSharedPreferences("farusfly_media", MODE_PRIVATE).edit()
                     .putBoolean("ambient_audio_enabled", true).apply();
-            setStatus("Audio ambiente del tel�fono activado para la pr�xima grabaci�n.");
+            setStatus("Audio ambiente del teléfono activado para la próxima grabación.");
         }
         updateAudioButton();
     }
 
     private void updateAudioButton() {
         if (ambientAudioButton == null) return;
-        ambientAudioButton.setText(ambientAudioEnabled ? "MIC TEL�FONO V" : "MIC TEL�FONO -");
+        ambientAudioButton.setText(ambientAudioEnabled ? "MIC TELÉFONO V" : "MIC TELÉFONO -");
         ambientAudioButton.setTextColor(ambientAudioEnabled ? MINT : MUTED);
         ambientAudioButton.setBackground(roundRect(ambientAudioEnabled ? 0xCC16342F : 0xCC1B2A32,
                 dp(8), ambientAudioEnabled ? 0x6673E3C6 : 0x334E6873));
@@ -601,6 +696,10 @@ public final class DjiFlyActivity extends Activity {
     }
 
     private void toggleSdRecording() {
+        if (photoCaptureMode) {
+            takeDjiPhoto();
+            return;
+        }
         if (cameraCommandPending || mediaBusy) return;
         if (sdRecording) {
             stopSdRecording();
@@ -608,18 +707,18 @@ public final class DjiFlyActivity extends Activity {
         }
         Aircraft aircraft = connectedAircraft();
         if (aircraft == null) {
-            showMediaNotice("Mini 2 desconectado", "Conecta el RC-N1, enciende el dron y espera el indicador CONECTADO para iniciar la grabaci�n 4K/30.");
+            showMediaNotice("Mini 2 desconectado", "Conecta el RC-N1, enciende el dron y espera el indicador CONECTADO para iniciar la grabación 4K/30.");
             return;
         }
         Camera camera = aircraft.getCamera();
         if (camera == null) {
-            showMediaNotice("C�mara DJI no disponible", "El SDK todav�a no detecta la c�mara del Mini 2. Revisa la conexi�n USB y vuelve a intentarlo.");
+            showMediaNotice("Cámara DJI no disponible", "El SDK todavía no detecta la cámara del Mini 2. Revisa la conexión USB y vuelve a intentarlo.");
             return;
         }
         if (ambientAudioEnabled && !hasAudioPermission()) {
             pendingRecordAfterAudioPermission = true;
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_PERMISSION);
-            setStatus("Permite el micr�fono para grabar sonido ambiente. El video 4K se guardar� en la microSD DJI.");
+            setStatus("Permite el micrófono para grabar sonido ambiente. El video 4K se guardará en la microSD DJI.");
             return;
         }
         cameraCommandPending = true;
@@ -644,7 +743,7 @@ public final class DjiFlyActivity extends Activity {
                                 cameraCommandPending = false;
                                 updateSdControls();
                                 showMediaNotice("No se pudo iniciar el audio ambiente",
-                                        "Revisa el permiso de micr�fono y el espacio del tel�fono. El video no comenz�.");
+                                        "Revisa el permiso de micrófono y el espacio del teléfono. El video no comenzó.");
                             });
                             return;
                         }
@@ -656,191 +755,32 @@ public final class DjiFlyActivity extends Activity {
                             sdRecording = true;
                             djiRecordingStartElapsedNanos = SystemClock.elapsedRealtimeNanos();
                             sdRecordStatus.setText(ambientAudioEnabled
-                                    ? "4K microSD + audio ambiente tel�fono"
+                                    ? "4K microSD + audio ambiente teléfono"
                                     : "Grabando original 4K/30 en microSD DJI");
                             setStatus(ambientAudioEnabled
-                                    ? "Video 4K/30 en microSD y audio ambiente del tel�fono grab�ndose en paralelo."
-                                    : "Grabaci�n nativa 4K/30 iniciada en la microSD. El encuadre se guarda horizontal.");
+                                    ? "Video 4K/30 en microSD y audio ambiente del teléfono grabándose en paralelo."
+                                    : "Grabación nativa 4K/30 iniciada en la microSD. El encuadre se guarda horizontal.");
                             if (ambientAudioEnabled) {
-                                setStatus("Grabando video 4K/30 en microSD y audio ambiente del tel�fono. "
+                                setStatus("Grabando video 4K/30 en microSD y audio ambiente del teléfono. "
                                         + (ambientAudioCapture.isNoiseSuppressionEnabled()
-                                                ? "El filtro del tel�fono est� activo; aten�a ruido, no elimina las h�lices."
-                                                : "El tel�fono no ofrece el filtro antirruido; las h�lices pueden seguir oy�ndose."));
+                                                ? "El filtro del teléfono está activo; atenúa ruido, no elimina las hélices."
+                                                : "El teléfono no ofrece el filtro antirruido; las hélices pueden seguir oyéndose."));
                             }
                         } else {
                             ambientAudioCapture.cancel();
                         }
                         updateSdControls();
-                        if (recordError != null) showMediaNotice("No se inici� la grabaci�n DJI",
-                                "DJI rechaz� el inicio de 4K/30: " + safeDjiMessage(recordError));
+                        if (recordError != null) showMediaNotice("No se inició la grabación DJI",
+                                "DJI rechazó el inicio de 4K/30: " + safeDjiMessage(recordError));
                         }));
                     } catch (RuntimeException | LinkageError failure) {
                         ambientAudioCapture.cancel();
-                        failCameraCommand("No se pudo iniciar la grabaci�n DJI",
+                        failCameraCommand("No se pudo iniciar la grabación DJI",
                                 "Error del SDK: " + failure.getClass().getSimpleName());
                     }
                 });
             } catch (RuntimeException | LinkageError failure) {
                 ambientAudioCapture.cancel();
-                failCameraCommand("No se pudo iniciar la grabaci�n DJI",
-                        "Error al configurar 4K/30: " + failure.getClass().getSimpleName());
-            }
-        });
-    }
-    private void stopSdRecording() {
-        Aircraft aircraft = connectedAircraft();
-        Camera camera = aircraft == null ? null : aircraft.getCamera();
-        if (camera == null) {
-            setStatus("No hay conexi�n con la c�mara DJI para detener la grabaci�n.");
-            return;
-        }
-        cameraCommandPending = true;
-        updateSdControls();
-        try {
-            camera.stopRecordVideo(error -> runOnUiThread(() -> {
-                cameraCommandPending = false;
-                if (error == null) {
-                    sdRecording = false;
-                    AmbientAudioCapture.Session completedAudio = ambientAudioEnabled
-                            ? ambientAudioCapture.stop(djiRecordingStartElapsedNanos) : null;
-                    if (pendingAudioSession != null && pendingAudioSession != completedAudio) {
-                        pendingAudioSession.audioFile.delete();
-                    }
-                    pendingAudioSession = completedAudio;
-                    sdRecordStatus.setText("Original guardado en microSD � pulsa VER VIDEOS DJI");
-                    setStatus(completedAudio != null
-                            ? "Grabaci�n detenida. Al descargar el video m�s reciente, FarusFly sincronizar� el audio ambiente."
-                            : ambientAudioEnabled
-                                    ? "Video detenido, pero no se pudo cerrar la pista de audio; revisa el micr�fono y vuelve a grabar."
-                                    : "Grabaci�n 4K/30 detenida. Pulsa VER VIDEOS DJI para copiar el original al tel�fono.");
-                } else {
-                    showMediaNotice("DJI no detuvo la grabaci�n",
-                            "Vuelve a intentarlo y comprueba el indicador del dron: " + safeDjiMessage(error));
-                }
-                updateSdControls();
-            }));
-        } catch (RuntimeException | LinkageError failure) {
-            cameraCommandPending = false;
-            updateSdControls();
-            showMediaNotice("No se pudo detener la grabaci�n DJI",
-                    "Error del SDK: " + failure.getClass().getSimpleName());
-        }
-    }
-
-    private void completeSdCommand(String operation, DJIError error) {
-        cameraCommandPending = false;
-        updateSdControls();
-        showMediaNotice("Error al configurar la c�mara",
-                operation + ": " + safeDjiMessage(error));
-    }
-
-    private void enterDjiVideoMode(Camera camera, String operation, Runnable onReady) {
-        boolean supportsFlatMode;
-        try {
-            supportsFlatMode = camera.isFlatCameraModeSupported();
-        } catch (RuntimeException | LinkageError failure) {
-            supportsFlatMode = false;
-        }
-        if (!supportsFlatMode) {
-            enterLegacyVideoMode(camera, operation, onReady, "modo de video directo no disponible");
-            return;
-        }
-        try {
-            camera.setFlatMode(SettingsDefinitions.FlatCameraMode.VIDEO_NORMAL, error -> {
-                if (error == null) {
-                    onReady.run();
-                } else {
-                    enterLegacyVideoMode(camera, operation, onReady, safeDjiMessage(error));
-                }
-            });
-        } catch (RuntimeException | LinkageError failure) {
-            enterLegacyVideoMode(camera, operation, onReady, failure.getClass().getSimpleName());
-        }
-    }
-
-    private void enterLegacyVideoMode(Camera camera, String operation, Runnable onReady, String firstFailure) {
-        try {
-            camera.setMode(SettingsDefinitions.CameraMode.RECORD_VIDEO, error -> {
-                if (error == null) {
-                    onReady.run();
-                } else {
-                    failCameraCommand("No se pudo iniciar la c�mara",
-                            operation + ": " + firstFailure + "; modo compatible DJI: " + safeDjiMessage(error));
-                }
-            });
-        } catch (RuntimeException | LinkageError failure) {
-            failCameraCommand("No se pudo iniciar la c�mara",
-                    operation + ": " + firstFailure + "; " + failure.getClass().getSimpleName());
-        }
-    }
-
-    private void failCameraCommand(String title, String message) {
-        runOnUiThread(() -> {
-            cameraCommandPending = false;
-            updateSdControls();
-            showMediaNotice(title, message);
-        });
-    }
-    private void updateSdControls() {
-        if (sdRecordButton != null) {
-            sdRecordButton.setText(cameraCommandPending ? "ESPERANDO DJI"
-                    : sdRecording ? "\u25a0  DETENER GRABACI\u00d3N\n4K/30"
-                    : "\u25cf  GRABAR DJI\n4K/30 \u00b7 microSD");
-            sdRecordButton.setEnabled(!cameraCommandPending && !mediaBusy);
-        }
-        updateAudioButton();
-        if (mediaDownloadButton != null) {
-            mediaDownloadButton.setEnabled(!cameraCommandPending && !mediaBusy && !sdRecording);
-            mediaDownloadButton.setText(mediaBusy ? "LEYENDO / DESCARGANDO\nESPERA DJI."
-                    : "VER VIDEOS DJI\nmicroSD \u2192 TEL\u00c9FONO");
-        }
-        if (verticalButton != null) {
-            verticalButton.setEnabled(!cameraCommandPending && !mediaBusy && !sdRecording);
-        }
-    }
-
-
-        if (cameraCommandPending || mediaBusy) return;
-        if (sdRecording) {
-            stopSdRecording();
-            return;
-        }
-        Aircraft aircraft = connectedAircraft();
-        if (aircraft == null) {
-            showMediaNotice("Mini 2 desconectado", "Conecta el RC-N1, enciende el dron y espera el indicador CONECTADO para iniciar la grabación 4K/30.");
-            return;
-        }
-        Camera camera = aircraft.getCamera();
-        if (camera == null) {
-            showMediaNotice("Cámara DJI no disponible", "El SDK todavía no detecta la cámara del Mini 2. Revisa la conexión USB y vuelve a intentarlo.");
-            return;
-        }
-        cameraCommandPending = true;
-        sdRecordStatus.setText("Preparando modo video DJI 4K/30.");
-        updateSdControls();
-        enterDjiVideoMode(camera, "No se pudo cambiar a modo video", () -> {
-            ResolutionAndFrameRate quality = new ResolutionAndFrameRate(
-                    SettingsDefinitions.VideoResolution.RESOLUTION_3840x2160,
-                    SettingsDefinitions.VideoFrameRate.FRAME_RATE_30_FPS);
-            try {
-                camera.setVideoResolutionAndFrameRate(quality, qualityError -> {
-                    if (qualityError != null) {
-                        runOnUiThread(() -> completeSdCommand("Configurar 4K/30", qualityError));
-                        return;
-                    }
-                    camera.startRecordVideo(recordError -> runOnUiThread(() -> {
-                        cameraCommandPending = false;
-                        if (recordError == null) {
-                            sdRecording = true;
-                            sdRecordStatus.setText("Grabando original 4K/30 en microSD DJI");
-                            setStatus("Grabación nativa 4K/30 iniciada en la microSD. El encuadre se guarda horizontal.");
-                        }
-                        updateSdControls();
-                        if (recordError != null) showMediaNotice("No se inició la grabación DJI",
-                                "DJI rechazó el inicio de 4K/30: " + safeDjiMessage(recordError));
-                    }));
-                });
-            } catch (RuntimeException | LinkageError failure) {
                 failCameraCommand("No se pudo iniciar la grabación DJI",
                         "Error al configurar 4K/30: " + failure.getClass().getSimpleName());
             }
@@ -860,8 +800,18 @@ public final class DjiFlyActivity extends Activity {
                 cameraCommandPending = false;
                 if (error == null) {
                     sdRecording = false;
+                    AmbientAudioCapture.Session completedAudio = ambientAudioEnabled
+                            ? ambientAudioCapture.stop(djiRecordingStartElapsedNanos) : null;
+                    if (pendingAudioSession != null && pendingAudioSession != completedAudio) {
+                        pendingAudioSession.audioFile.delete();
+                    }
+                    pendingAudioSession = completedAudio;
                     sdRecordStatus.setText("Original guardado en microSD · pulsa VER VIDEOS DJI");
-                    setStatus("Grabación 4K/30 detenida. Pulsa VER VIDEOS DJI para copiar el original al teléfono.");
+                    setStatus(completedAudio != null
+                            ? "Grabación detenida. Al descargar el video más reciente, FarusFly sincronizará el audio ambiente."
+                            : ambientAudioEnabled
+                                    ? "Video detenido, pero no se pudo cerrar la pista de audio; revisa el micrófono y vuelve a grabar."
+                                    : "Grabación 4K/30 detenida. Pulsa VER VIDEOS DJI para copiar el original al teléfono.");
                 } else {
                     showMediaNotice("DJI no detuvo la grabación",
                             "Vuelve a intentarlo y comprueba el indicador del dron: " + safeDjiMessage(error));
@@ -932,20 +882,35 @@ public final class DjiFlyActivity extends Activity {
     }
     private void updateSdControls() {
         if (sdRecordButton != null) {
-            sdRecordButton.setText(cameraCommandPending ? "ESPERANDO DJI"
-                    : sdRecording ? "\u25a0  DETENER GRABACI\u00d3N\n4K/30"
-                    : "\u25cf  GRABAR DJI\n4K/30 \u00b7 microSD");
+            boolean photoShutter = photoCaptureMode && !sdRecording;
+            sdRecordButton.setText(cameraCommandPending ? "…"
+                    : sdRecording ? "■" : "●");
+            sdRecordButton.setTextColor(photoShutter ? 0xFF26343A : 0xFFFF7777);
+            GradientDrawable shutterBackground = new GradientDrawable();
+            shutterBackground.setShape(GradientDrawable.OVAL);
+            shutterBackground.setColor(photoShutter ? 0xFFF2F4F4 : 0xFF3A2026);
+            shutterBackground.setStroke(dp(2), photoShutter ? 0xFFFFFFFF : 0xFFFF7777);
+            sdRecordButton.setBackground(shutterBackground);
+            sdRecordButton.setContentDescription(cameraCommandPending ? "Esperando a la cámara DJI"
+                    : sdRecording ? "Detener grabación 4K/30"
+                    : photoCaptureMode ? "Tomar fotografía en microSD"
+                    : "Iniciar grabación 4K/30 en microSD");
             sdRecordButton.setEnabled(!cameraCommandPending && !mediaBusy);
         }
+        if (cameraModeButton != null) {
+            cameraModeButton.setEnabled(!cameraCommandPending && !mediaBusy && !sdRecording);
+        }
+        updateAudioButton();
         if (mediaDownloadButton != null) {
             mediaDownloadButton.setEnabled(!cameraCommandPending && !mediaBusy && !sdRecording);
-            mediaDownloadButton.setText(mediaBusy ? "LEYENDO / DESCARGANDO\nESPERA DJI…"
+            mediaDownloadButton.setText(mediaBusy ? "LEYENDO / DESCARGANDO\nESPERA DJI."
                     : "VER VIDEOS DJI\nmicroSD \u2192 TEL\u00c9FONO");
         }
         if (verticalButton != null) {
             verticalButton.setEnabled(!cameraCommandPending && !mediaBusy && !sdRecording);
         }
     }
+
 
     private Aircraft connectedAircraft() {
         try {
@@ -1350,11 +1315,11 @@ public final class DjiFlyActivity extends Activity {
                                         boolean syncAmbientAudio) {
         long size = Math.max(0, media.getFileSize());
         String message = media.getFileName() + "\n"
-                + String.format(Locale.ROOT, "%.1f MB � %.0f s", size / (1024f * 1024f),
+                + String.format(Locale.ROOT, "%.1f MB · %.0f s", size / (1024f * 1024f),
                         media.getDurationInSeconds())
-                + "\n\nSe copiar� el archivo original a Galer�a  FarusFly."
+                + "\n\nSe copiará el archivo original a Galería  FarusFly."
                 + (syncAmbientAudio
-                        ? "\n\nTambi�n se mezclar� autom�ticamente el audio ambiente del tel�fono con este video."
+                        ? "\n\nTambién se mezclará automáticamente el audio ambiente del teléfono con este video."
                         : "");
         new AlertDialog.Builder(this)
                 .setTitle("Descargar video DJI")
@@ -1381,7 +1346,7 @@ public final class DjiFlyActivity extends Activity {
             long required = fileBytes > 0 ? fileBytes * (audioToSync == null ? 2 : 3)
                     + (audioToSync == null ? 40L : 96L) * 1024 * 1024 : 128L * 1024 * 1024;
             if (new StatFs(directory.getAbsolutePath()).getAvailableBytes() < required) {
-                failMediaSession(camera, manager, "Espacio insuficiente: libera almacenamiento en el tel�fono para copiar el video original desde la microSD.");
+                failMediaSession(camera, manager, "Espacio insuficiente: libera almacenamiento en el teléfono para copiar el video original desde la microSD.");
                 return;
             }
         } catch (RuntimeException ignored) { }
@@ -1401,7 +1366,7 @@ public final class DjiFlyActivity extends Activity {
                     int percent = (int) Math.min(100, current * 100 / total);
                     if (percent == lastMediaDownloadPercent) return;
                     lastMediaDownloadPercent = percent;
-                    runOnUiThread(() -> { recordStatus.setText("Descarga microSD: " + percent + "%"); showMediaProgress("Descargando video original � " + percent + "%"); });
+                    runOnUiThread(() -> { recordStatus.setText("Descarga microSD: " + percent + "%"); showMediaProgress("Descargando video original · " + percent + "%"); });
                 }
                 @Override public void onRealtimeDataUpdate(byte[] data, long position, boolean isLastPack) { }
                 @Override public void onSuccess(String path) {
@@ -1423,7 +1388,7 @@ public final class DjiFlyActivity extends Activity {
                         File fileToSave = completedFile;
                         try {
                             if (!completedFile.isFile() || completedFile.length() == 0) {
-                                throw new IOException("DJI termin� la descarga, pero no entreg� un archivo v�lido.");
+                                throw new IOException("DJI terminó la descarga, pero no entregó un archivo válido.");
                             }
                             if (audioToSync != null) {
                                 try {
@@ -1468,147 +1433,31 @@ public final class DjiFlyActivity extends Activity {
                             getSharedPreferences("farusfly_media", MODE_PRIVATE).edit()
                                     .putString("last_dji_video_uri", savedUri.toString()).apply();
                             verticalButton.setVisibility(View.VISIBLE);
-                            verticalButton.setText("CREAR 9:16\n�LTIMO VIDEO DJI");
+                            verticalButton.setText("CREAR 9:16\nÚLTIMO VIDEO DJI");
                             sdRecordStatus.setText(savedInGallery
                                     ? savedWithAmbientAudio
-                                            ? "4K + audio ambiente disponible en Galer�a"
-                                            : "Original 4K disponible en Galer�a"
+                                            ? "4K + audio ambiente disponible en Galería"
+                                            : "Original 4K disponible en Galería"
                                     : "Video 4K guardado en FarusFly");
                             String audioResult = savedWithAmbientAudio
-                                    ? "\n\nAudio ambiente del tel�fono sincronizado autom�ticamente."
+                                    ? "\n\nAudio ambiente del teléfono sincronizado automáticamente."
                                     : audioToSync != null
-                                            ? "\n\nEl video se guard� sin mezclar el audio: "
+                                            ? "\n\nEl video se guardó sin mezclar el audio: "
                                                     + String.valueOf(syncWarning)
                                                     + ". La pista queda en FarusFly para reintentar."
                                             : "";
                             setStatus(savedWithAmbientAudio
                                     ? "Video DJI copiado con audio ambiente sincronizado."
                                     : audioToSync != null
-                                            ? "Video copiado. No se pudo sincronizar audio; vuelve a descargar el clip m�s reciente."
-                                            : "Video original DJI copiado al tel�fono. Puedes crear la versi�n vertical.");
+                                            ? "Video copiado. No se pudo sincronizar audio; vuelve a descargar el clip más reciente."
+                                            : "Video original DJI copiado al teléfono. Puedes crear la versión vertical.");
                             new AlertDialog.Builder(DjiFlyActivity.this)
                                     .setTitle(savedWithAmbientAudio
                                             ? "Video DJI 4K + audio guardado"
                                             : "Original DJI 4K guardado")
-                                    .setMessage("El original de la microSD qued� intacto."
+                                    .setMessage("El original de la microSD quedó intacto."
                                             + audioResult
-                                            + "\n\nSiguiente paso: recorta a 9:16 y exporta una copia vertical 2160 � 3840.")
-                                    .setNegativeButton("CERRAR", null)
-                                    .setNeutralButton("REPRODUCIR", (dialog, which) -> openDownloadedVideo(savedUri))
-                                    .setPositiveButton("CREAR 9:16", (dialog, which) -> launchVerticalExporter(savedUri))
-                                    .show();
-                        });
-                    }, "FarusFly-media-copy").start();
-                }
-                @Override public void onFailure(DJIError error) {
-                    runOnUiThread(() -> failMediaSession(camera, manager, "DJI no pudo descargar el archivo desde la microSD: " + safeDjiMessage(error)));
-                }
-            });
-        } catch (RuntimeException | LinkageError failure) {
-            failMediaSession(camera, manager, "No se pudo iniciar la descarga desde la microSD: " + failure.getClass().getSimpleName() + " � " + String.valueOf(failure.getMessage()));
-        }
-    }
-
-
-        long size = Math.max(0, media.getFileSize());
-        String message = media.getFileName() + "\n"
-                + String.format(Locale.ROOT, "%.1f MB · %.0f s", size / (1024f * 1024f),
-                        media.getDurationInSeconds())
-                + "\n\nSe copiará el archivo original a Galería → FarusFly.";
-        new AlertDialog.Builder(this)
-                .setTitle("Descargar video DJI")
-                .setMessage(message)
-                .setNegativeButton("CANCELAR", (dialog, which) ->
-                        finishMediaSession(camera, manager, "Descarga cancelada."))
-                .setPositiveButton("DESCARGAR", (dialog, which) -> downloadSdVideo(camera, manager, media))
-                .setOnCancelListener(dialog ->
-                        finishMediaSession(camera, manager, "Descarga cancelada."))
-                .show();
-    }
-
-    private void downloadSdVideo(Camera camera, MediaManager manager, MediaFile media) {
-        final File directory = new File(getFilesDir(), "dji-media");
-        if (!directory.exists() && !directory.mkdirs()) {
-            failMediaSession(camera, manager, "No se pudo preparar el almacenamiento temporal para descargar el video de la microSD.");
-            return;
-        }
-        long fileBytes = Math.max(0, media.getFileSize());
-        try {
-            long required = fileBytes > 0 ? fileBytes * 2 + 32L * 1024 * 1024 : 128L * 1024 * 1024;
-            if (new StatFs(directory.getAbsolutePath()).getAvailableBytes() < required) {
-                failMediaSession(camera, manager, "Espacio insuficiente: libera almacenamiento en el teléfono para copiar el video original desde la microSD.");
-                return;
-            }
-        } catch (RuntimeException ignored) { }
-        lastMediaDownloadPercent = -1;
-        showMediaProgress("Solicitando el archivo original a la tarjeta del Mini 2…");
-        setStatus("Descargando archivo original desde la microSD…");
-        try {
-            media.fetchFileData(directory, null, new DownloadListener<String>() {
-                @Override public void onStart() {
-                    runOnUiThread(() -> { recordStatus.setText("Descargando original 4K desde microSD…"); showMediaProgress("Descargando video original desde la microSD…"); });
-                }
-                @Override public void onRateUpdate(long total, long current, long perSecond) {
-                    onProgress(total, current);
-                }
-                @Override public void onProgress(long total, long current) {
-                    if (total <= 0) return;
-                    int percent = (int) Math.min(100, current * 100 / total);
-                    if (percent == lastMediaDownloadPercent) return;
-                    lastMediaDownloadPercent = percent;
-                    runOnUiThread(() -> { recordStatus.setText("Descarga microSD: " + percent + "%"); showMediaProgress("Descargando video original · " + percent + "%"); });
-                }
-                @Override public void onRealtimeDataUpdate(byte[] data, long position, boolean isLastPack) { }
-                @Override public void onSuccess(String path) {
-                    File downloaded = path == null ? null : new File(path);
-                    if (downloaded == null || !downloaded.isFile()) {
-                        downloaded = new File(directory, media.getFileName());
-                    }
-                    final File completedFile = downloaded;
-                    runOnUiThread(() -> finishMediaSession(camera, manager, ""));
-                    new Thread(() -> {
-                        Uri saved = null;
-                        String failure = null;
-                        boolean galleryCopy = true;
-                        try {
-                            if (!completedFile.isFile() || completedFile.length() == 0) {
-                                throw new IOException("DJI informó que terminó, pero no entregó el archivo. Revisa la conexión y vuelve a intentarlo.");
-                            }
-                            saved = saveDjiVideoToGallery(completedFile);
-                            completedFile.delete();
-                        } catch (IOException | RuntimeException error) {
-                            failure = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
-                            if (completedFile.isFile() && completedFile.length() > 0) {
-                                try {
-                                    saved = FileProvider.getUriForFile(DjiFlyActivity.this,
-                                            getPackageName() + ".provider", completedFile);
-                                    galleryCopy = false;
-                                } catch (RuntimeException shareError) {
-                                    failure += "; " + shareError.getClass().getSimpleName();
-                                }
-                            }
-                                                }
-                        final Uri savedUri = saved;
-                        final String failureMessage = failure;
-                        final boolean savedInGallery = galleryCopy;
-                        runOnUiThread(() -> {
-                            if (savedUri == null) {
-                                showMediaNotice("No se pudo copiar el video",
-                                        "El archivo original sigue en la microSD. " + failureMessage);
-                                return;
-                            }
-                            lastDjiVideo = savedUri;
-                            getSharedPreferences("farusfly_media", MODE_PRIVATE).edit()
-                                    .putString("last_dji_video_uri", savedUri.toString()).apply();
-                            verticalButton.setVisibility(View.VISIBLE);
-                            verticalButton.setText("CREAR 9:16\nÚLTIMO VIDEO DJI");
-                            sdRecordStatus.setText(savedInGallery
-                                    ? "Original 4K disponible en Galer\u00eda"
-                                    : "Original 4K guardado en FarusFly");
-                            setStatus("Paso 1 listo: el original DJI est\u00e1 en el tel\u00e9fono. Ahora puedes crear la versi\u00f3n vertical.");
-                            new AlertDialog.Builder(DjiFlyActivity.this)
-                                    .setTitle("Original DJI 4K guardado")
-                                    .setMessage("El video original qued\u00f3 intacto.\n\nSiguiente paso: recorta a 9:16 y exporta una copia vertical 2160 \u00d7 3840 reescalada.")
+                                            + "\n\nSiguiente paso: recorta a 9:16 y exporta una copia vertical 2160 × 3840.")
                                     .setNegativeButton("CERRAR", null)
                                     .setNeutralButton("REPRODUCIR", (dialog, which) -> openDownloadedVideo(savedUri))
                                     .setPositiveButton("CREAR 9:16", (dialog, which) -> launchVerticalExporter(savedUri))
@@ -1624,6 +1473,7 @@ public final class DjiFlyActivity extends Activity {
             failMediaSession(camera, manager, "No se pudo iniciar la descarga desde la microSD: " + failure.getClass().getSimpleName() + " · " + String.valueOf(failure.getMessage()));
         }
     }
+
 
     private void finishMediaSession(Camera camera, MediaManager manager, String message) {
         boolean wasPlayback = mediaPlaybackMode;
@@ -1750,7 +1600,7 @@ public final class DjiFlyActivity extends Activity {
         super.onRequestPermissionsResult(request, permissions, results);
         if (request == DJI_PERMISSION) {
             if (hasDjiRegistrationPermissions()) connectDji();
-            else setStatus("Habilita Ubicaci�n precisa y Tel�fono en permisos de FarusFly para registrar DJI.");
+            else setStatus("Habilita Ubicación precisa y Teléfono en permisos de FarusFly para registrar DJI.");
         } else if (request == AUDIO_PERMISSION) {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
             boolean startAfterGrant = granted && pendingRecordAfterAudioPermission;
@@ -1763,8 +1613,8 @@ public final class DjiFlyActivity extends Activity {
             pendingAudioEnable = false;
             updateAudioButton();
             if (startAfterGrant) toggleSdRecording();
-            else if (!granted) setStatus("Micr�fono denegado. Desactiva MIC TEL�FONO para grabar video DJI sin audio ambiente.");
-            else setStatus("Permiso de micr�fono concedido para la grabaci�n ambiente.");
+            else if (!granted) setStatus("Micrófono denegado. Desactiva MIC TELÉFONO para grabar video DJI sin audio ambiente.");
+            else setStatus("Permiso de micrófono concedido para la grabación ambiente.");
         }
     }
 

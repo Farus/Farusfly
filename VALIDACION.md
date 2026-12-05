@@ -1,8 +1,8 @@
-# FarusFly - validación vigente
+# FarusFly 0.9.15 - validación vigente
 
 ## Evidencia disponible en la rama candidata
 
-- La candidata 0.9.14 (versionCode 32) agrega captura AAC desde el micrófono del teléfono, filtro NoiseSuppressor opcional y mezcla de audio/video al descargar el clip más reciente; el video 4K se copia sin recodificación y el original de la tarjeta no se toca.
+- La candidata 0.9.15 (versionCode 33) agrega captura AAC desde el micrófono del teléfono, filtro NoiseSuppressor opcional y mezcla de audio/video al descargar el clip más reciente; el video 4K se copia sin recodificación y el original de la tarjeta no se toca.
 - La IA usa ML Kit STREAM_MODE con un objeto dominante y sin clasificación pesada; reduce el intervalo de análisis a 250 ms, reporta ausencia de detecciones y errores reales, y detecta cuadros casi negros. La prueba con imagen real sigue pendiente.
 - La grabación ambiente del Honor se guarda como pista temporal AAC. Al elegir el video más reciente de la microSD, MediaExtractor/MediaMuxer alinea ambas pistas y guarda una copia con audio en Galería; el original DJI permanece intacto.
 - NoiseSuppressor depende del soporte del teléfono y puede reducir ruido constante, pero no elimina de forma garantizada el sonido de hélices. Acercar el teléfono al sujeto o usar un micrófono externo mejora la relación señal/ruido.
@@ -20,6 +20,7 @@
 ## Validación física pendiente
 
 - Instalar y abrir en Honor 400 Pro con Android 16; revisar cierres, permisos, navegación y uso prolongado.
+- Selector compacto Vídeo/Foto: tomar una foto en microSD, iniciar y detener 4K/30 con el botón circular.
 - Probar RC-N1 y Mini 2: registro, vista automática, inicio y detención de grabación 4K/30, estado de la microSD, miniaturas, descarga, detección, alarma sonora y botón para mostrar/ocultar guías 9:16.
 - Conceder RECORD_AUDIO y comprobar MIC TELÉFONO, captura ambiente, parada y mezcla automática del clip más reciente; verificar que el MP4 final tenga pista de audio y el original de microSD permanezca intacto.
 - Verificar controles del Centro con aeronave en tierra; no probar modos de vuelo automáticos.

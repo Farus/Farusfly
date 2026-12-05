@@ -1,4 +1,4 @@
-# FarusFly AI 0.9.14 - Centro DJI + herramientas FarusFly
+# FarusFly AI 0.9.15 - Centro DJI + herramientas FarusFly
 
 Aplicación Android para DJI Mini 2 basada en DJI Mobile SDK V4.18. El Centro de Vuelo reúne funciones accesibles del controlador, cámara y sensores DJI, junto con herramientas creativas y análisis visual experimental de FarusFly.
 
@@ -12,7 +12,7 @@ Desde «CENTRO» en la pantalla de cámara se puede consultar estado y usar cont
 - Actualización del punto de origen desde la posición actual del dron, solo en tierra y después de confirmar.
 - Regreso al punto de origen con confirmación explícita.
 - Importación GPX para dibujar una ruta de bicicleta, contar puntos y estimar distancia. En Mini 2 queda como planificación y revisión, no como piloto automático.
-- Captura de fotos y selección de cámara 4K/30 o 1080p/60 cuando el sistema de video lo admite.
+- Selector compacto Vídeo/Foto y botón circular principal: inicia/detiene video DJI 4K/30 en microSD o toma una foto en la tarjeta, según el modo elegido.
 - Flujo guiado: **GRABAR DJI 4K/30 → VER VIDEOS DJI → CREAR VIDEO VERTICAL 9:16**. El original horizontal queda en la microSD y se descarga sin modificar a Galería → FarusFly.
 - El editor vertical muestra una vista previa del recorte y permite moverlo para centrar a la persona o bicicleta. Exporta una copia MP4 a 2160 × 3840; es un reescalado desde el recorte de la imagen 4K horizontal, no detalle 4K vertical nativo. Si el teléfono no puede codificar esa resolución, ofrece probar 1080 × 1920.
 
@@ -44,3 +44,7 @@ La clave DJI se configura en CI como secreto `DJI_APP_KEY`; no la añadas al có
 ## Documento maestro
 
 Consulta [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md) para la matriz funcional, investigación de modelos, licencias, pruebas y criterios comerciales.
+
+## Novedades 0.9.15
+
+La pantalla DJI incorpora un selector pequeño de **Vídeo 4K/30** y **Fotografía**. El botón circular grande inicia y detiene el video en modo vídeo, y toma una foto al seleccionar fotografía. La app cambia el modo de la cámara DJI antes de disparar. La compilación automática verifica el código; el disparo real requiere probar el Mini 2 y la microSD conectados.
