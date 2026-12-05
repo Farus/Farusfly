@@ -39,16 +39,58 @@ final class DjiDiagnostics {
                     StackTraceElement[] frames = cause.getStackTrace();
                     String location = frames.length > 0
                             ? frames[0].getClassName() + "." + frames[0].getMethodName() : "";
-                    // Retain only names from the stack, never exception messages or identifiers.
+                    String missingClass = missingClassName(cause);
+                    String exception = cause.getClass().getName()
+                            + (missingClass.isEmpty() ? "" : " · clase: " + missingClass)
+                            + (location.isEmpty() ? "" : " · " + location);
+                    // Retain exception type, a missing class name if applicable, and stack names only.
                     preferences.edit()
                             .putInt("exceptionPid", Process.myPid())
-                            .putString("exception", cause.getClass().getName() + " · " + location)
+                            .putString("exception", exception)
                             .commit();
                 }
             } finally {
                 androidHandler.uncaughtException(thread, failure);
             }
         });
+    }
+
+    private static String missingClassName(Throwable failure) {
+        if (!(failure instanceof ClassNotFoundException)
+                && !(failure instanceof NoClassDefFoundError)) return "";
+        String message = failure.getMessage();
+        if (message == null || message.isEmpty()) return "";
+
+        String name = message.trim();
+        int failedResolution = name.indexOf("Failed resolution of:");
+        if (failedResolution >= 0) {
+            name = name.substring(failedResolution + "Failed resolution of:".length()).trim();
+        } else {
+            int quote = Math.max(name.indexOf('"'), name.indexOf('\''));
+            if (quote >= 0) {
+                char quoteChar = name.charAt(quote);
+                int endQuote = name.indexOf(quoteChar, quote + 1);
+                if (endQuote > quote) name = name.substring(quote + 1, endQuote);
+            } else {
+                if (name.startsWith("Didn't find class ")) name = name.substring("Didn't find class ".length());
+                int path = name.indexOf(" on path:");
+                if (path >= 0) name = name.substring(0, path);
+                int space = name.indexOf(' ');
+                if (space >= 0) name = name.substring(0, space);
+            }
+        }
+        name = name.trim().replace('/', '.');
+        if (name.startsWith("L") && name.endsWith(";") && name.length() > 2) {
+            name = name.substring(1, name.length() - 1);
+        }
+        while (name.length() > 0 && (name.charAt(0) == '"' || name.charAt(0) == '\'')) {
+            name = name.substring(1);
+        }
+        while (name.length() > 0 && (name.charAt(name.length() - 1) == '"' || name.charAt(name.length() - 1) == '\'')) {
+            name = name.substring(0, name.length() - 1);
+        }
+        if (name.length() > 160) name = name.substring(0, 160);
+        return name;
     }
 
     String previousInterruption() {
