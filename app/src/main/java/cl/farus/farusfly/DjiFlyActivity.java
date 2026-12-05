@@ -170,6 +170,7 @@ public final class DjiFlyActivity extends Activity {
         super.onCreate(savedInstanceState);
         ambientAudioEnabled = getSharedPreferences("farusfly_media", MODE_PRIVATE)
                 .getBoolean("ambient_audio_enabled", true);
+        migrateAudioSyncBaseline();
         String previousInterruption = null;
         try {
             diagnostics = new DjiDiagnostics(this);
@@ -1081,16 +1082,28 @@ public final class DjiFlyActivity extends Activity {
         updateAudioButton();
     }
 
+    private void migrateAudioSyncBaseline() {
+        android.content.SharedPreferences preferences =
+                getSharedPreferences("farusfly_media", MODE_PRIVATE);
+        if (preferences.getBoolean("ambient_audio_sync_baseline_migrated", false)) return;
+        if (!preferences.contains("ambient_audio_sync_offset_ms")
+                || preferences.getInt("ambient_audio_sync_offset_ms", 0) == 0) {
+            preferences.edit().putInt("ambient_audio_sync_offset_ms", -2000).apply();
+        }
+        preferences.edit().putBoolean("ambient_audio_sync_baseline_migrated", true).apply();
+    }
+
     private void showAudioSyncCalibration() {
         int savedOffsetMs = getSharedPreferences("farusfly_media", MODE_PRIVATE)
-                .getInt("ambient_audio_sync_offset_ms", 0);
+                .getInt("ambient_audio_sync_offset_ms", -2000);
         final int[] selectedOffsetMs = {savedOffsetMs};
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(18), dp(8), dp(18), dp(8));
 
-        TextView guidance = text("Prueba un video descargado y corrige el desfase que observes. "
-                + "El ajuste se aplicará a las próximas mezclas.", 13, MUTED, false);
+        TextView guidance = text("Se parte de −2.000 ms por el desfase aproximado que reportaste. "
+                + "Prueba la mezcla y ajusta en pasos de 10 ms; se aplicará a las próximas descargas.",
+                13, MUTED, false);
         content.addView(guidance, spaced(0, 0, 0, dp(8)));
 
         TextView value = text(audioSyncOffsetLabel(savedOffsetMs), 13, MINT, true);
@@ -1098,13 +1111,13 @@ public final class DjiFlyActivity extends Activity {
         content.addView(value, spaced(0, 0, 0, dp(4)));
 
         SeekBar slider = new SeekBar(this);
-        slider.setMax(4000);
-        slider.setProgress(Math.max(0, Math.min(4000, savedOffsetMs + 2000)));
-        slider.setContentDescription("Corrección de sincronía de audio entre menos 2000 y más 2000 milisegundos");
+        slider.setMax(10000);
+        slider.setProgress(Math.max(0, Math.min(10000, savedOffsetMs + 5000)));
+        slider.setContentDescription("Corrección de sincronía de audio entre menos 5000 y más 5000 milisegundos");
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                int quantized = Math.round((progress - 2000) / 10f) * 10;
-                selectedOffsetMs[0] = Math.max(-2000, Math.min(2000, quantized));
+                int quantized = Math.round((progress - 5000) / 10f) * 10;
+                selectedOffsetMs[0] = Math.max(-5000, Math.min(5000, quantized));
                 value.setText(audioSyncOffsetLabel(selectedOffsetMs[0]));
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) { }
@@ -1118,8 +1131,8 @@ public final class DjiFlyActivity extends Activity {
                 .setView(content)
                 .setNeutralButton("RESTABLECER", (dialog, which) -> {
                     getSharedPreferences("farusfly_media", MODE_PRIVATE).edit()
-                            .putInt("ambient_audio_sync_offset_ms", 0).apply();
-                    setStatus("Corrección de sincronía restablecida a 0 ms.");
+                            .putInt("ambient_audio_sync_offset_ms", -2000).apply();
+                    setStatus("Corrección base restablecida: audio adelantado 2.000 ms, según el desfase que reportaste.");
                 })
                 .setNegativeButton("CERRAR", null)
                 .setPositiveButton("GUARDAR", (dialog, which) -> {
@@ -1202,10 +1215,14 @@ public final class DjiFlyActivity extends Activity {
                             return;
                         }
                     }
+                    final long recordRequestElapsedNanos = SystemClock.elapsedRealtimeNanos();
                     try {
                         camera.startRecordVideo(recordError -> {
-                            // Successful DJI callback is the best available camera-start clock.
-                            final long estimatedVideoStartElapsedNanos = SystemClock.elapsedRealtimeNanos();
+                            final long recordAcknowledgedElapsedNanos = SystemClock.elapsedRealtimeNanos();
+                            // DJI provides command completion but no first-frame timestamp.
+                            // Estimate the capture start inside the request/acknowledgement interval.
+                            final long estimatedVideoStartElapsedNanos = recordRequestElapsedNanos
+                                    + (recordAcknowledgedElapsedNanos - recordRequestElapsedNanos) / 2L;
                             runOnUiThread(() -> {
                         cameraCommandPending = false;
                         if (recordError == null) {
@@ -1870,7 +1887,7 @@ public final class DjiFlyActivity extends Activity {
                             if (audioToSync != null) {
                                 try {
                                     long manualOffsetMs = DjiFlyActivity.this.getSharedPreferences("farusfly_media", MODE_PRIVATE)
-                                        .getInt("ambient_audio_sync_offset_ms", 0);
+                                        .getInt("ambient_audio_sync_offset_ms", -2000);
                                 fileToSave = VideoAudioSynchronizer.merge(
                                         completedFile, audioToSync, directory, manualOffsetMs);
                                     audioSynced = true;
