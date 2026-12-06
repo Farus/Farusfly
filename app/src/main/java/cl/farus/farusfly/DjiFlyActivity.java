@@ -1215,7 +1215,7 @@ public final class DjiFlyActivity extends Activity {
         mediaRefreshStarted = false;
         mediaPlaybackMode = false;
         updateSdControls();
-        showMediaProgress("Solicitando acceso a la tarjeta del Mini 2…");
+        showMediaProgress("Abriendo reproducción DJI para leer la microSD…");
         mediaListTimeout = () -> {
             if (mediaBusy && !isDestroyed()) {
                 failMediaSession(camera, manager,
@@ -1224,60 +1224,52 @@ public final class DjiFlyActivity extends Activity {
         };
         uiHandler.postDelayed(mediaListTimeout, 30000);
         diagnostics.record("solicitud de acceso microSD DJI");
-
-        try {
-            camera.setMode(SettingsDefinitions.CameraMode.MEDIA_DOWNLOAD, modeError -> {
-                if (modeError != null) {
-                    runOnUiThread(() -> enterPlaybackFallback(camera, manager, modeError));
-                    return;
-                }
-                runOnUiThread(() -> {
-                    if (!mediaBusy || isDestroyed()) return;
-                    showMediaProgress("Modo de lectura activado. Comprobando la lista de archivos…");
-                    prepareSdVideoList(camera, manager);
-                });
-            });
-        } catch (RuntimeException | LinkageError failure) {
-            failMediaSession(camera, manager,
-                    "No se pudo cambiar la cámara a modo de lectura: "
-                            + failure.getClass().getSimpleName() + " · " + String.valueOf(failure.getMessage()));
-        }
+        enterPlaybackForMedia(camera, manager);
     }
 
-    private void enterPlaybackFallback(Camera camera, MediaManager manager, DJIError modeError) {
-        if (!mediaBusy || isDestroyed()) return;
-        boolean playbackSupported;
-        try {
-            playbackSupported = camera.isFlatCameraModeSupported();
-        } catch (RuntimeException | LinkageError failure) {
-            failMediaSession(camera, manager, "DJI rechazó MEDIA_DOWNLOAD (" + safeDjiMessage(modeError)
-                    + ") y no se pudo consultar el modo alternativo de reproducción.");
-            return;
-        }
-        if (!playbackSupported) {
-            failMediaSession(camera, manager, "DJI rechazó MEDIA_DOWNLOAD (" + safeDjiMessage(modeError)
-                    + "). Este Mini 2 no expone el modo de reproducción alternativo por SDK.");
-            return;
-        }
-        showMediaProgress("El Mini 2 rechazó MEDIA_DOWNLOAD. Intentando su modo de reproducción…");
+    private void enterPlaybackForMedia(Camera camera, MediaManager manager) {
         try {
             camera.enterPlayback(playbackError -> {
                 if (playbackError != null) {
-                    runOnUiThread(() -> failMediaSession(camera, manager,
-                            "DJI rechazó MEDIA_DOWNLOAD (" + safeDjiMessage(modeError)
-                                    + ") y también el modo de reproducción (" + safeDjiMessage(playbackError) + ")."));
+                    runOnUiThread(() -> enterMediaDownloadFallback(camera, manager, playbackError));
                     return;
                 }
                 runOnUiThread(() -> {
                     if (!mediaBusy || isDestroyed()) return;
                     mediaPlaybackMode = true;
-                    showMediaProgress("Modo de reproducción DJI activado. Leyendo la microSD…");
+                    showMediaProgress("Reproducción DJI activada. Actualizando videos y fotos…");
                     prepareSdVideoList(camera, manager);
                 });
             });
         } catch (RuntimeException | LinkageError failure) {
-            failMediaSession(camera, manager, "No se pudo abrir la reproducción de archivos del Mini 2: "
-                    + failure.getClass().getSimpleName() + " · " + String.valueOf(failure.getMessage()));
+            enterMediaDownloadFallback(camera, manager, null);
+        }
+    }
+
+    private void enterMediaDownloadFallback(Camera camera, MediaManager manager, DJIError playbackError) {
+        if (!mediaBusy || isDestroyed()) return;
+        String playbackMessage = playbackError == null
+                ? "No se pudo abrir reproducción DJI."
+                : "Reproducción DJI: " + safeDjiMessage(playbackError) + ".";
+        showMediaProgress(playbackMessage + " Probando lectura compatible…");
+        try {
+            camera.setMode(SettingsDefinitions.CameraMode.MEDIA_DOWNLOAD, modeError -> {
+                if (modeError != null) {
+                    runOnUiThread(() -> failMediaSession(camera, manager,
+                            playbackMessage + " DJI también rechazó MEDIA_DOWNLOAD: "
+                                    + safeDjiMessage(modeError) + "."));
+                    return;
+                }
+                runOnUiThread(() -> {
+                    if (!mediaBusy || isDestroyed()) return;
+                    mediaPlaybackMode = false;
+                    showMediaProgress("Modo de lectura DJI activado. Actualizando videos y fotos…");
+                    prepareSdVideoList(camera, manager);
+                });
+            });
+        } catch (RuntimeException | LinkageError failure) {
+            failMediaSession(camera, manager, playbackMessage + " No se pudo iniciar MEDIA_DOWNLOAD: "
+                    + failure.getClass().getSimpleName() + ".");
         }
     }
 
@@ -1409,22 +1401,37 @@ public final class DjiFlyActivity extends Activity {
             return;
         }
         ArrayList<MediaFile> mediaFiles = new ArrayList<>();
+        boolean emptySdkPlaceholder = false;
         if (snapshot != null) {
             for (MediaFile media : snapshot) {
-                if (media != null && (isVideoMedia(media) || isJpegMedia(media))) {
+                if (media == null) continue;
+                if (isEmptyJpegPlaceholder(media)) {
+                    emptySdkPlaceholder = true;
+                    continue;
+                }
+                if (isVideoMedia(media) || isJpegMedia(media)) {
                     mediaFiles.add(media);
                 }
             }
         }
         Collections.sort(mediaFiles, (left, right) -> Long.compare(right.getTimeCreated(), left.getTimeCreated()));
         if (mediaFiles.isEmpty()) {
-            failMediaSession(camera, manager,
-                    snapshot == null
-                            ? "DJI no entregó la lista de archivos. Confirma que la tarjeta microSD esté insertada y vuelve a intentarlo."
-                            : "La microSD se abrió, pero no hay videos MP4/MOV ni fotos JPG.");
+            String message = snapshot == null
+                    ? "DJI no entregó la lista de archivos. Confirma que la tarjeta microSD esté insertada y vuelve a intentarlo."
+                    : emptySdkPlaceholder
+                            ? "El SDK DJI devolvió DJI_0000.jpg vacío, que no es un video ni una foto válida. El Mini 2 tiene un fallo conocido al generar la lista de medios; FarusFly no puede recuperar los MP4 de esa respuesta. Cierra FarusFly, reinicia el control y el dron, vuelve a conectar y prueba otra vez. Si persiste, copia la microSD con un lector."
+                            : "La microSD se leyó, pero DJI no informó videos MP4/MOV ni fotos JPG válidas.";
+            failMediaSession(camera, manager, message);
             return;
         }
         showSdMediaPicker(camera, manager, mediaFiles);
+    }
+
+    private boolean isEmptyJpegPlaceholder(MediaFile media) {
+        String name = media.getFileName();
+        return media.getFileSize() <= 0
+                && name != null
+                && "DJI_0000.jpg".equalsIgnoreCase(name);
     }
 
     private void showSdMediaPicker(Camera camera, MediaManager manager, List<MediaFile> mediaFiles) {
@@ -1437,8 +1444,15 @@ public final class DjiFlyActivity extends Activity {
         list.setAdapter(adapter);
         int maxHeight = Math.max(dp(180), getResources().getDisplayMetrics().heightPixels - dp(160));
         list.setLayoutParams(new ViewGroup.LayoutParams(-1, Math.min(dp(420), maxHeight)));
+        int videoCount = 0;
+        int photoCount = 0;
+        for (MediaFile media : mediaFiles) {
+            if (isVideoMedia(media)) videoCount++;
+            else if (isJpegMedia(media)) photoCount++;
+        }
+        String mediaTitle = "microSD DJI · " + videoCount + " videos · " + photoCount + " JPG";
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Videos y fotos JPG · microSD DJI")
+                .setTitle(mediaTitle)
                 .setView(list)
                 .setNegativeButton("CERRAR", (closed, which) ->
                         finishMediaSession(camera, manager, "Acceso a microSD cerrado."))
@@ -1531,12 +1545,28 @@ public final class DjiFlyActivity extends Activity {
     }
 
     private boolean isVideoMedia(MediaFile media) {
-        return media != null && (media.getMediaType() == MediaFile.MediaType.MP4
-                || media.getMediaType() == MediaFile.MediaType.MOV);
+        if (media == null) return false;
+        MediaFile.MediaType type = media.getMediaType();
+        if (type == MediaFile.MediaType.MP4 || type == MediaFile.MediaType.MOV) return true;
+        String name = media.getFileName();
+        if (name == null) return false;
+        String lowerName = name.toLowerCase(Locale.ROOT);
+        return lowerName.endsWith(".mp4") || lowerName.endsWith(".mov") || lowerName.endsWith(".m4v");
     }
 
     private boolean isJpegMedia(MediaFile media) {
-        return media != null && media.getMediaType() == MediaFile.MediaType.JPEG;
+        if (media == null) return false;
+        MediaFile.MediaType type = media.getMediaType();
+        if (type == MediaFile.MediaType.MP4 || type == MediaFile.MediaType.MOV) return false;
+        String name = media.getFileName();
+        if (name != null) {
+            String lowerName = name.toLowerCase(Locale.ROOT);
+            if (lowerName.endsWith(".mp4") || lowerName.endsWith(".mov") || lowerName.endsWith(".m4v")) {
+                return false;
+            }
+            if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) return true;
+        }
+        return type == MediaFile.MediaType.JPEG;
     }
 
     private boolean isNewestVideoMedia(List<MediaFile> mediaFiles, MediaFile candidate) {
@@ -1550,7 +1580,7 @@ public final class DjiFlyActivity extends Activity {
     private String mediaDetails(MediaFile media) {
         String size = String.format(Locale.ROOT, "%.1f MB", media.getFileSize() / (1024f * 1024f));
         return isJpegMedia(media) ? size + " · FOTO JPG"
-                : size + String.format(Locale.ROOT, " · %.0f s", media.getDurationInSeconds());
+                : size + String.format(Locale.ROOT, " · VIDEO · %.0f s", media.getDurationInSeconds());
     }
 
     private void requestMediaThumbnail(MediaFile media, SdMediaAdapter adapter) {
