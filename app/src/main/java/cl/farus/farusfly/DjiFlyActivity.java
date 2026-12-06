@@ -48,6 +48,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
@@ -412,7 +413,7 @@ public final class DjiFlyActivity extends Activity {
         mediaDownloadButton.setGravity(Gravity.CENTER);
         mediaDownloadButton.setPadding(dp(2), dp(4), dp(2), dp(4));
         mediaDownloadButton.setBackground(roundRect(0xCC1B2A32, dp(7), 0x334E6873));
-        mediaDownloadButton.setContentDescription("Ver y descargar videos de la microSD DJI");
+        mediaDownloadButton.setContentDescription("Ver videos y fotografías JPG de la microSD DJI");
         panel.addView(mediaDownloadButton, compactPanelParams());
 
         verticalButton = text("CREAR 9:16", 7, MINT, true);
@@ -1339,7 +1340,7 @@ public final class DjiFlyActivity extends Activity {
                                     + failure.getClass().getSimpleName()));
                     return;
                 }
-                runOnUiThread(() -> showSdVideoList(camera, manager, snapshot));
+                runOnUiThread(() -> showSdMediaList(camera, manager, snapshot));
             });
         } catch (RuntimeException | LinkageError failure) {
             failMediaSession(camera, manager, "Falló el comando de lectura microSD: "
@@ -1400,72 +1401,71 @@ public final class DjiFlyActivity extends Activity {
         }
     }
 
-    private void showSdVideoList(Camera camera, MediaManager manager, List<MediaFile> snapshot) {
+    private void showSdMediaList(Camera camera, MediaManager manager, List<MediaFile> snapshot) {
         cancelMediaListTimeout();
         dismissMediaProgress();
         if (isDestroyed()) {
             finishMediaSession(camera, manager, "Pantalla cerrada.");
             return;
         }
-        ArrayList<MediaFile> videos = new ArrayList<>();
+        ArrayList<MediaFile> mediaFiles = new ArrayList<>();
         if (snapshot != null) {
             for (MediaFile media : snapshot) {
-                if (media != null && (media.getMediaType() == MediaFile.MediaType.MP4
-                        || media.getMediaType() == MediaFile.MediaType.MOV)) {
-                    videos.add(media);
+                if (media != null && (isVideoMedia(media) || isJpegMedia(media))) {
+                    mediaFiles.add(media);
                 }
             }
         }
-        Collections.sort(videos, (left, right) -> Long.compare(right.getTimeCreated(), left.getTimeCreated()));
-        if (videos.isEmpty()) {
+        Collections.sort(mediaFiles, (left, right) -> Long.compare(right.getTimeCreated(), left.getTimeCreated()));
+        if (mediaFiles.isEmpty()) {
             failMediaSession(camera, manager,
                     snapshot == null
                             ? "DJI no entregó la lista de archivos. Confirma que la tarjeta microSD esté insertada y vuelve a intentarlo."
-                            : "La microSD se abrió, pero no hay videos MP4 o MOV. Graba un clip con la cámara DJI y vuelve a leerla.");
+                            : "La microSD se abrió, pero no hay videos MP4/MOV ni fotos JPG.");
             return;
         }
-        showSdVideoPicker(camera, manager, videos);
+        showSdMediaPicker(camera, manager, mediaFiles);
     }
 
-    private void showSdVideoPicker(Camera camera, MediaManager manager, List<MediaFile> videos) {
+    private void showSdMediaPicker(Camera camera, MediaManager manager, List<MediaFile> mediaFiles) {
         requestedThumbnails.clear();
         thumbnailFailures.clear();
         ListView list = new ListView(this);
         list.setDivider(null);
         list.setPadding(dp(8), dp(4), dp(8), dp(4));
-        SdVideoAdapter adapter = new SdVideoAdapter(videos);
+        SdMediaAdapter adapter = new SdMediaAdapter(mediaFiles);
         list.setAdapter(adapter);
         int maxHeight = Math.max(dp(180), getResources().getDisplayMetrics().heightPixels - dp(160));
         list.setLayoutParams(new ViewGroup.LayoutParams(-1, Math.min(dp(420), maxHeight)));
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Videos de la microSD · miniaturas")
+                .setTitle("Videos y fotos JPG · microSD DJI")
                 .setView(list)
                 .setNegativeButton("CERRAR", (closed, which) ->
                         finishMediaSession(camera, manager, "Acceso a microSD cerrado."))
                 .create();
         list.setOnItemClickListener((parent, row, position, id) -> {
-            MediaFile selected = videos.get(position);
+            MediaFile selected = mediaFiles.get(position);
             dialog.dismiss();
-            confirmSdVideoDownload(camera, manager, selected,
-                    position == 0 && pendingAudioSession != null);
+            confirmSdMediaDownload(camera, manager, selected,
+                    pendingAudioSession != null && isNewestVideoMedia(mediaFiles, selected));
         });
         dialog.setOnCancelListener(closed -> finishMediaSession(camera, manager, "Acceso a microSD cerrado."));
         dialog.show();
     }
 
-    private final class SdVideoAdapter extends BaseAdapter {
-        private final List<MediaFile> videos;
-        SdVideoAdapter(List<MediaFile> videos) { this.videos = videos; }
-        @Override public int getCount() { return videos.size(); }
-        @Override public MediaFile getItem(int position) { return videos.get(position); }
+    private final class SdMediaAdapter extends BaseAdapter {
+        private final List<MediaFile> mediaFiles;
+        SdMediaAdapter(List<MediaFile> mediaFiles) { this.mediaFiles = mediaFiles; }
+        @Override public int getCount() { return mediaFiles.size(); }
+        @Override public MediaFile getItem(int position) { return mediaFiles.get(position); }
         @Override public long getItemId(int position) { return position; }
 
         @Override public View getView(int position, View recycled, ViewGroup parent) {
             LinearLayout row;
-            SdVideoRow holder;
-            if (recycled instanceof LinearLayout && recycled.getTag() instanceof SdVideoRow) {
+            SdMediaRow holder;
+            if (recycled instanceof LinearLayout && recycled.getTag() instanceof SdMediaRow) {
                 row = (LinearLayout) recycled;
-                holder = (SdVideoRow) recycled.getTag();
+                holder = (SdMediaRow) recycled.getTag();
             } else {
                 row = new LinearLayout(DjiFlyActivity.this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1489,110 +1489,175 @@ public final class DjiFlyActivity extends Activity {
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
                 params.bottomMargin = dp(6);
                 row.setLayoutParams(params);
-                holder = new SdVideoRow(thumbnail, name, details);
+                holder = new SdMediaRow(thumbnail, name, details);
                 row.setTag(holder);
             }
 
-            MediaFile media = videos.get(position);
+            MediaFile media = mediaFiles.get(position);
+            boolean photo = isJpegMedia(media);
             holder.name.setText(media.getFileName());
             Bitmap bitmap = media.getThumbnail();
+            if (bitmap == null && photo) bitmap = media.getPreview();
             if (bitmap != null) {
                 holder.thumbnail.setImageBitmap(bitmap);
                 holder.thumbnail.clearColorFilter();
-                holder.details.setText(videoDetails(media) + " · miniatura DJI");
+                holder.details.setText(mediaDetails(media) + (photo ? " · vista JPG" : " · miniatura DJI"));
             } else {
-                holder.thumbnail.setImageResource(android.R.drawable.ic_media_play);
+                holder.thumbnail.setImageResource(photo
+                        ? android.R.drawable.ic_menu_gallery : android.R.drawable.ic_media_play);
                 holder.thumbnail.setColorFilter(MINT);
                 String failure = thumbnailFailures.get(media);
-                holder.details.setText(videoDetails(media) + (failure == null
-                        ? " · cargando miniatura…" : " · miniatura no disponible"));
-                if (!requestedThumbnails.contains(media)) requestVideoThumbnail(media, this);
+                holder.details.setText(mediaDetails(media) + (failure == null
+                        ? (photo ? " · cargando miniatura JPG…" : " · cargando miniatura…")
+                        : " · miniatura no disponible"));
+                if (!requestedThumbnails.contains(media)) requestMediaThumbnail(media, this);
             }
-            if (position == 0 && pendingAudioSession != null) {
-                holder.details.append(" · audio ambiente listo para sincronizar");
+            if (pendingAudioSession != null && isNewestVideoMedia(mediaFiles, media)) {
+                holder.details.append(" · audio listo para sincronizar");
             }
             return row;
         }
     }
 
-    private static final class SdVideoRow {
+    private static final class SdMediaRow {
         final ImageView thumbnail;
         final TextView name;
         final TextView details;
-        SdVideoRow(ImageView thumbnail, TextView name, TextView details) {
+        SdMediaRow(ImageView thumbnail, TextView name, TextView details) {
             this.thumbnail = thumbnail;
             this.name = name;
             this.details = details;
         }
     }
 
-    private String videoDetails(MediaFile media) {
-        return String.format(Locale.ROOT, "%.1f MB · %.0f s",
-                media.getFileSize() / (1024f * 1024f), media.getDurationInSeconds());
+    private boolean isVideoMedia(MediaFile media) {
+        return media != null && (media.getMediaType() == MediaFile.MediaType.MP4
+                || media.getMediaType() == MediaFile.MediaType.MOV);
     }
 
-    private void requestVideoThumbnail(MediaFile media, SdVideoAdapter adapter) {
+    private boolean isJpegMedia(MediaFile media) {
+        return media != null && media.getMediaType() == MediaFile.MediaType.JPEG;
+    }
+
+    private boolean isNewestVideoMedia(List<MediaFile> mediaFiles, MediaFile candidate) {
+        if (!isVideoMedia(candidate)) return false;
+        for (MediaFile media : mediaFiles) {
+            if (isVideoMedia(media)) return media.getIndex() == candidate.getIndex();
+        }
+        return false;
+    }
+
+    private String mediaDetails(MediaFile media) {
+        String size = String.format(Locale.ROOT, "%.1f MB", media.getFileSize() / (1024f * 1024f));
+        return isJpegMedia(media) ? size + " · FOTO JPG"
+                : size + String.format(Locale.ROOT, " · %.0f s", media.getDurationInSeconds());
+    }
+
+    private void requestMediaThumbnail(MediaFile media, SdMediaAdapter adapter) {
         if (!requestedThumbnails.add(media)) return;
         try {
-            media.fetchThumbnail(error -> uiHandler.post(() -> {
-                if (isDestroyed()) return;
-                if (error != null || media.getThumbnail() == null) {
-                    thumbnailFailures.put(media, error == null ? "sin datos" : safeDjiMessage(error));
+            media.fetchThumbnail(error -> {
+                if (isJpegMedia(media)
+                        && (error != null || media.getThumbnail() == null)) {
+                    try {
+                        media.fetchPreview(previewError ->
+                                finishMediaThumbnailRequest(media, adapter, previewError));
+                        return;
+                    } catch (RuntimeException | LinkageError previewFailure) {
+                        uiHandler.post(() -> {
+                            if (isDestroyed()) return;
+                            thumbnailFailures.put(media, previewFailure.getClass().getSimpleName());
+                            adapter.notifyDataSetChanged();
+                        });
+                        return;
+                    }
                 }
-                adapter.notifyDataSetChanged();
-            }));
+                finishMediaThumbnailRequest(media, adapter, error);
+            });
         } catch (RuntimeException | LinkageError failure) {
             thumbnailFailures.put(media, failure.getClass().getSimpleName());
             adapter.notifyDataSetChanged();
         }
     }
 
-    private void confirmSdVideoDownload(Camera camera, MediaManager manager, MediaFile media,
+    private void finishMediaThumbnailRequest(MediaFile media, SdMediaAdapter adapter, DJIError error) {
+        uiHandler.post(() -> {
+            if (isDestroyed()) return;
+            boolean hasImage = media.getThumbnail() != null
+                    || (isJpegMedia(media) && media.getPreview() != null);
+            if (error != null || !hasImage) {
+                thumbnailFailures.put(media, error == null ? "sin datos" : safeDjiMessage(error));
+            } else {
+                thumbnailFailures.remove(media);
+            }
+            adapter.notifyDataSetChanged();
+        });
+    }
+
+    private void confirmSdMediaDownload(Camera camera, MediaManager manager, MediaFile media,
                                         boolean syncAmbientAudio) {
+        boolean photo = isJpegMedia(media);
         long size = Math.max(0, media.getFileSize());
-        String message = media.getFileName() + "\n"
-                + String.format(Locale.ROOT, "%.1f MB · %.0f s", size / (1024f * 1024f),
-                        media.getDurationInSeconds())
-                + "\n\nSe copiará el archivo original a Galería → FarusFly."
-                + (syncAmbientAudio
+        String details = photo
+                ? String.format(Locale.ROOT, "%.1f MB · FOTO JPG", size / (1024f * 1024f))
+                : String.format(Locale.ROOT, "%.1f MB · %.0f s", size / (1024f * 1024f),
+                        media.getDurationInSeconds());
+        String message = media.getFileName() + "\n" + details
+                + (photo
+                        ? "\n\nSe descargará la foto JPG original a Galería → Pictures/FarusFly."
+                        : "\n\nSe copiará el video original a Galería → FarusFly.")
+                + (syncAmbientAudio && !photo
                         ? "\n\nTambién se mezclará automáticamente el audio ambiente del teléfono con este video."
                         : "");
         new AlertDialog.Builder(this)
-                .setTitle("Descargar video DJI")
+                .setTitle(photo ? "Descargar foto DJI" : "Descargar video DJI")
                 .setMessage(message)
                 .setNegativeButton("CANCELAR", (dialog, which) ->
                         finishMediaSession(camera, manager, "Descarga cancelada."))
-                .setPositiveButton("DESCARGAR", (dialog, which) ->
-                        downloadSdVideo(camera, manager, media, syncAmbientAudio))
+                .setPositiveButton(photo ? "DESCARGAR JPG" : "DESCARGAR", (dialog, which) ->
+                        downloadSdMedia(camera, manager, media, syncAmbientAudio && !photo))
                 .setOnCancelListener(dialog ->
                         finishMediaSession(camera, manager, "Descarga cancelada."))
                 .show();
     }
 
-    private void downloadSdVideo(Camera camera, MediaManager manager, MediaFile media,
+    private void downloadSdMedia(Camera camera, MediaManager manager, MediaFile media,
                                 boolean syncAmbientAudio) {
-        final AmbientAudioCapture.Session audioToSync = syncAmbientAudio ? pendingAudioSession : null;
+        final boolean photoFile = isJpegMedia(media);
+        final AmbientAudioCapture.Session audioToSync =
+                !photoFile && syncAmbientAudio ? pendingAudioSession : null;
         final File directory = new File(getFilesDir(), "dji-media");
         if (!directory.exists() && !directory.mkdirs()) {
-            failMediaSession(camera, manager, "No se pudo preparar el almacenamiento temporal para descargar el video de la microSD.");
+            failMediaSession(camera, manager, "No se pudo preparar el almacenamiento temporal para descargar el archivo de la microSD.");
             return;
         }
         long fileBytes = Math.max(0, media.getFileSize());
         try {
-            long required = fileBytes > 0 ? fileBytes * (audioToSync == null ? 2 : 3)
-                    + (audioToSync == null ? 40L : 96L) * 1024 * 1024 : 128L * 1024 * 1024;
+            long temporaryReserve = photoFile ? 8L * 1024 * 1024
+                    : (audioToSync == null ? 40L : 96L) * 1024 * 1024;
+            long required = fileBytes > 0
+                    ? fileBytes * (audioToSync == null ? 2 : 3) + temporaryReserve
+                    : photoFile ? 24L * 1024 * 1024 : 128L * 1024 * 1024;
             if (new StatFs(directory.getAbsolutePath()).getAvailableBytes() < required) {
-                failMediaSession(camera, manager, "Espacio insuficiente: libera almacenamiento en el teléfono para copiar el video original desde la microSD.");
+                failMediaSession(camera, manager, "Espacio insuficiente: libera almacenamiento en el teléfono para copiar este archivo desde la microSD.");
                 return;
             }
         } catch (RuntimeException ignored) { }
         lastMediaDownloadPercent = -1;
-        showMediaProgress("Solicitando el archivo original a la tarjeta del Mini 2.");
-        setStatus("Descargando archivo original desde la microSD.");
+        showMediaProgress(photoFile
+                ? "Solicitando la foto JPG original a la tarjeta del Mini 2."
+                : "Solicitando el video original a la tarjeta del Mini 2.");
+        setStatus(photoFile ? "Descargando foto JPG desde la microSD."
+                : "Descargando video original desde la microSD.");
         try {
             media.fetchFileData(directory, null, new DownloadListener<String>() {
                 @Override public void onStart() {
-                    runOnUiThread(() -> { recordStatus.setText("Descargando original 4K desde microSD."); showMediaProgress("Descargando video original desde la microSD."); });
+                    runOnUiThread(() -> {
+                        recordStatus.setText(photoFile ? "Descargando foto JPG desde microSD."
+                                : "Descargando original 4K desde microSD.");
+                        showMediaProgress(photoFile ? "Descargando foto JPG desde la microSD."
+                                : "Descargando video original desde la microSD.");
+                    });
                 }
                 @Override public void onRateUpdate(long total, long current, long perSecond) {
                     onProgress(total, current);
@@ -1602,7 +1667,11 @@ public final class DjiFlyActivity extends Activity {
                     int percent = (int) Math.min(100, current * 100 / total);
                     if (percent == lastMediaDownloadPercent) return;
                     lastMediaDownloadPercent = percent;
-                    runOnUiThread(() -> { recordStatus.setText("Descarga microSD: " + percent + "%"); showMediaProgress("Descargando video original · " + percent + "%"); });
+                    runOnUiThread(() -> {
+                        recordStatus.setText((photoFile ? "Foto JPG · " : "Video microSD · ") + percent + "%");
+                        showMediaProgress((photoFile ? "Descargando foto JPG · " : "Descargando video original · ")
+                                + percent + "%");
+                    });
                 }
                 @Override public void onRealtimeDataUpdate(byte[] data, long position, boolean isLastPack) { }
                 @Override public void onSuccess(String path) {
@@ -1638,9 +1707,15 @@ public final class DjiFlyActivity extends Activity {
                                             ? syncFailure.getClass().getSimpleName() : syncFailure.getMessage();
                                 }
                             }
-                            saved = saveDjiVideoToGallery(fileToSave);
-                            completedFile.delete();
-                            if (fileToSave != completedFile) fileToSave.delete();
+                            saved = photoFile ? saveDjiPhotoToGallery(fileToSave)
+                                    : saveDjiVideoToGallery(fileToSave);
+                            galleryCopy = Build.VERSION.SDK_INT >= 29;
+                            if (galleryCopy || photoFile) {
+                                completedFile.delete();
+                                if (fileToSave != completedFile) fileToSave.delete();
+                            } else if (fileToSave != completedFile) {
+                                completedFile.delete();
+                            }
                         } catch (IOException | RuntimeException error) {
                             failure = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
                             if (fileToSave.isFile() && fileToSave.length() > 0) {
@@ -1660,13 +1735,30 @@ public final class DjiFlyActivity extends Activity {
                         final String syncWarning = audioSyncWarning;
                         runOnUiThread(() -> {
                             if (savedUri == null) {
-                                showMediaNotice("No se pudo copiar el video",
+                                showMediaNotice(photoFile ? "No se pudo copiar la foto JPG"
+                                                : "No se pudo copiar el video",
                                         "El archivo original sigue en la microSD. " + failureMessage);
                                 return;
                             }
                             if (savedWithAmbientAudio && pendingAudioSession == audioToSync) {
                                 audioToSync.audioFile.delete();
                                 pendingAudioSession = null;
+                            }
+                            if (photoFile) {
+                                sdRecordStatus.setText(savedInGallery
+                                        ? "Foto JPG guardada en Pictures/FarusFly"
+                                        : "Foto JPG disponible en FarusFly");
+                                setStatus("Foto JPG descargada desde la microSD DJI.");
+                                new AlertDialog.Builder(DjiFlyActivity.this)
+                                        .setTitle("Foto JPG guardada")
+                                        .setMessage(savedInGallery
+                                                ? "La foto se guardó en Galería → Pictures/FarusFly."
+                                                : "La foto está disponible en FarusFly.")
+                                        .setNegativeButton("CERRAR", null)
+                                        .setPositiveButton("VER FOTO", (dialog, which) ->
+                                                openDownloadedMedia(savedUri, "image/jpeg"))
+                                        .show();
+                                return;
                             }
                             lastDjiVideo = savedUri;
                             getSharedPreferences("farusfly_media", MODE_PRIVATE).edit()
@@ -1698,7 +1790,8 @@ public final class DjiFlyActivity extends Activity {
                                             + audioResult
                                             + "\n\nSiguiente paso: recorta a 9:16 y exporta una copia vertical 2160 × 3840.")
                                     .setNegativeButton("CERRAR", null)
-                                    .setNeutralButton("REPRODUCIR", (dialog, which) -> openDownloadedVideo(savedUri))
+                                    .setNeutralButton("REPRODUCIR", (dialog, which) ->
+                                            openDownloadedMedia(savedUri, "video/*"))
                                     .setPositiveButton("CREAR 9:16", (dialog, which) -> launchVerticalExporter(savedUri))
                                     .show();
                         });
@@ -1799,15 +1892,57 @@ public final class DjiFlyActivity extends Activity {
         }
     }
 
-    private void openDownloadedVideo(Uri uri) {
+    private Uri saveDjiPhotoToGallery(File source) throws IOException {
+        if (Build.VERSION.SDK_INT < 29) {
+            File pictures = new File(getExternalFilesDir(Environment.DIRECTORY_PICTURES), "FarusFly");
+            if (!pictures.exists() && !pictures.mkdirs()) {
+                throw new IOException("No se pudo crear la carpeta Pictures/FarusFly.");
+            }
+            File image = new File(pictures, "FarusFly_" + source.getName());
+            try (FileInputStream input = new FileInputStream(source);
+                 OutputStream output = new FileOutputStream(image)) {
+                byte[] buffer = new byte[64 * 1024];
+                for (int count; (count = input.read(buffer)) != -1;) output.write(buffer, 0, count);
+            }
+            return FileProvider.getUriForFile(this, getPackageName() + ".provider", image);
+        }
+        ContentResolver resolver = getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Images.Media.DISPLAY_NAME, "FarusFly_" + source.getName());
+        values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+        values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/FarusFly");
+        values.put(MediaStore.Images.Media.IS_PENDING, 1);
+        Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) throw new IOException("Galería de fotos no disponible.");
+        boolean published = false;
+        try {
+            try (FileInputStream input = new FileInputStream(source);
+                 OutputStream output = resolver.openOutputStream(uri)) {
+                if (output == null) throw new IOException("No se pudo abrir Pictures/FarusFly.");
+                byte[] buffer = new byte[128 * 1024];
+                for (int count; (count = input.read(buffer)) != -1;) output.write(buffer, 0, count);
+            }
+            ContentValues ready = new ContentValues();
+            ready.put(MediaStore.Images.Media.IS_PENDING, 0);
+            if (resolver.update(uri, ready, null, null) != 1) {
+                throw new IOException("No se publicó la foto JPG en Galería.");
+            }
+            published = true;
+            return uri;
+        } finally {
+            if (!published) resolver.delete(uri, null, null);
+        }
+    }
+
+    private void openDownloadedMedia(Uri uri, String fallbackMimeType) {
         String mimeType = getContentResolver().getType(uri);
-        if (mimeType == null || mimeType.isEmpty()) mimeType = "video/*";
+        if (mimeType == null || mimeType.isEmpty()) mimeType = fallbackMimeType;
         Intent intent = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeType)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             startActivity(intent);
-        } catch (RuntimeException noPlayer) {
-            setStatus("El video está en Galería → FarusFly. No hay reproductor disponible para abrirlo.");
+        } catch (RuntimeException noViewer) {
+            setStatus("El archivo quedó guardado, pero no hay una aplicación disponible para abrirlo.");
         }
     }
 
