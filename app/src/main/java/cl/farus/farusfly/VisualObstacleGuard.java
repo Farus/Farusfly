@@ -34,6 +34,7 @@ public final class VisualObstacleGuard {
     private static final int MAX_FRAME_DIMENSION = 640;
     private static final String MODEL_ASSET = "efficientdet_lite2_int8.tflite";
     private static final long SIDE_MEMORY_MS = 3500L;
+    private static final int VEGETATION_SAMPLE_WIDTH = 176;
 
     private final TextureView preview;
     private final ObstacleOverlayView overlay;
@@ -52,6 +53,7 @@ public final class VisualObstacleGuard {
     private volatile boolean running;
     private int framesAnalyzed;
     private int uniformSurfaceFrames;
+    private int vegetationAlertFrames;
     private final VisualTargetTracker targetTracker = new VisualTargetTracker();
     private final VisualSideMemory sideMemory = new VisualSideMemory(SIDE_MEMORY_MS);
     private int selectedTrackId = -1;
@@ -83,6 +85,7 @@ public final class VisualObstacleGuard {
         long token = generation.incrementAndGet();
         framesAnalyzed = 0;
         uniformSurfaceFrames = 0;
+        vegetationAlertFrames = 0;
         targetTracker.reset();
         sideMemory.reset();
         selectedTrackId = -1;
@@ -124,7 +127,8 @@ public final class VisualObstacleGuard {
         main.post(() -> {
             if (!isCurrent(token) || detector != loaded) return;
             status.onStatus("IA Lite2 lista. Toca una caja PERSONA, BICICLETA o MOTOCICLETA "
-                    + "para seguimiento visual; no controla el dron.", false);
+                    + "para seguimiento visual. También estima vegetación y ramas por color y textura; "
+                    + "no controla el dron.", false);
             main.post(frameTask);
         });
     }
@@ -132,6 +136,7 @@ public final class VisualObstacleGuard {
     public void stop() {
         running = false;
         uniformSurfaceFrames = 0;
+        vegetationAlertFrames = 0;
         targetTracker.reset();
         sideMemory.reset();
         selectedTrackId = -1;
@@ -196,9 +201,10 @@ public final class VisualObstacleGuard {
                 int frameWidth = frame.getWidth();
                 int frameHeight = frame.getHeight();
                 FrameAppearance appearance = analyzeFrameAppearance(frame);
+                VegetationEstimator.Result vegetation = estimateVegetation(frame);
                 main.post(() -> {
                     if (!isCurrent(token) || detector != current) return;
-                    showDetections(result, frameWidth, frameHeight, appearance);
+                    showDetections(result, frameWidth, frameHeight, appearance, vegetation);
                     main.postDelayed(frameTask, FRAME_INTERVAL_MS);
                 });
             } catch (Exception | LinkageError error) {
@@ -216,7 +222,8 @@ public final class VisualObstacleGuard {
     }
 
     private void showDetections(ObjectDetectorResult result, int width, int height,
-                                FrameAppearance appearance) {
+                                FrameAppearance appearance,
+                                VegetationEstimator.Result vegetation) {
         List<ObstacleOverlayView.Detection> detections = new ArrayList<>();
         List<VisualTargetTracker.Candidate> targetCandidates = new ArrayList<>();
         List<Integer> targetDetectionIndexes = new ArrayList<>();
@@ -230,6 +237,9 @@ public final class VisualObstacleGuard {
         if (appearance.lowTexture) uniformSurfaceFrames++;
         else uniformSurfaceFrames = 0;
         boolean uniformSurfaceAlert = uniformSurfaceFrames >= 2;
+        if (vegetation.level() == VegetationEstimator.LEVEL_ALERT) vegetationAlertFrames++;
+        else vegetationAlertFrames = 0;
+        boolean vegetationAlert = vegetationAlertFrames >= 2;
         for (Detection object : result.detections()) {
             RectF box = object.boundingBox();
             RectF normalized = new RectF(box.left / (float) width, box.top / (float) height,
@@ -302,8 +312,14 @@ public final class VisualObstacleGuard {
             overlayDetections.add(new ObstacleOverlayView.Detection(
                     new RectF(0f, 0f, 1f, 1f), "SUPERFICIE SIN TEXTURA"));
         }
+        if (vegetation.hasRegion() && vegetation.right > vegetation.left
+                && vegetation.bottom > vegetation.top) {
+            overlayDetections.add(new ObstacleOverlayView.Detection(
+                    new RectF(vegetation.left, vegetation.top,
+                            vegetation.right, vegetation.bottom), vegetation.tag));
+        }
         boolean alert = overlay.setDetections(overlayDetections, true)
-                || largeObjectAlert || uniformSurfaceAlert
+                || largeObjectAlert || uniformSurfaceAlert || vegetationAlert
                 || selectedTemporarilyLost || selectionExpired;
         framesAnalyzed++;
         String summary;
@@ -322,6 +338,8 @@ public final class VisualObstacleGuard {
             summary = String.format(Locale.ROOT,
                     "ALERTA PREVENTIVA: %s ocupa %.0f%% del encuadre. Reduce el avance y maniobra manualmente.",
                     largestObjectLabel, largestObjectCoverage * 100f);
+        } else if (vegetationAlert) {
+            summary = vegetation.detail;
         } else if (alert) {
             summary = "ALERTA VISUAL: " + String.join(", ", classes)
                     + " cruza la zona central; reduce el avance y maniobra manualmente.";
@@ -335,7 +353,11 @@ public final class VisualObstacleGuard {
             summary += String.format(Locale.ROOT, " Tamaño aparente %.0f%% del cuadro.",
                     largestObjectHeight * 100f);
         }
-        summary += " Sin distancia validada ni frenado automático; árboles/ramas no están cubiertos por el modelo.";
+        if (!vegetationAlert && vegetation.hasRegion()) {
+            summary += " " + vegetation.detail;
+        }
+        summary += " Sin distancia validada ni frenado automático; vegetación y ramas se estiman"
+                + " por color y textura, no con un modelo entrenado.";
         if (!sideSnapshot.sides().isEmpty()) {
             summary += " Recordatorio reciente: revisa el lado " + sideSnapshot.sides()
                     + "; puede ser textura u objeto y no cubre lo que está fuera de cámara.";
@@ -355,6 +377,27 @@ public final class VisualObstacleGuard {
         overlay.setSelectedTrackId(trackId);
         status.onStatus("SEGUIMIENTO VISUAL seleccionado: " + tag
                 + ". Solo mantiene la caja en pantalla; pilota el Mini 2 manualmente.", false);
+    }
+
+    /**
+     * Estimates vegetation and branch presence on a small copy of the frame.
+     * Runs on the inference thread; failures never interrupt the COCO detector.
+     */
+    private static VegetationEstimator.Result estimateVegetation(Bitmap frame) {
+        try {
+            int targetWidth = Math.min(VEGETATION_SAMPLE_WIDTH, frame.getWidth());
+            int targetHeight = Math.max(1,
+                    Math.round(frame.getHeight() * (targetWidth / (float) frame.getWidth())));
+            Bitmap scaled = targetWidth == frame.getWidth() && targetHeight == frame.getHeight()
+                    ? frame
+                    : Bitmap.createScaledBitmap(frame, targetWidth, targetHeight, true);
+            int[] pixels = new int[targetWidth * targetHeight];
+            scaled.getPixels(pixels, 0, targetWidth, 0, 0, targetWidth, targetHeight);
+            if (scaled != frame) scaled.recycle();
+            return VegetationEstimator.analyze(pixels, targetWidth, targetHeight);
+        } catch (RuntimeException | OutOfMemoryError error) {
+            return VegetationEstimator.analyze(null, 0, 0);
+        }
     }
 
     private FrameAppearance analyzeFrameAppearance(Bitmap frame) {
@@ -452,6 +495,7 @@ public final class VisualObstacleGuard {
 
     private void clearAndRetry(String message, long delayMs) {
         uniformSurfaceFrames = 0;
+        vegetationAlertFrames = 0;
         overlay.setDetections(Collections.emptyList(), true);
         VisualSideMemory.Snapshot remembered = sideMemory.snapshot(SystemClock.elapsedRealtime());
         overlay.setSideMemory(remembered.left, remembered.right);

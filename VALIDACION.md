@@ -1,9 +1,10 @@
-# FarusFly 0.9.32 - validación vigente
+# FarusFly - validación vigente
 
 ## Evidencia disponible en la rama candidata
 
 - La candidata 0.9.32 (versionCode 50) conserva las mejoras de audio ambiente, microSD y captura de la base 0.9.31. La precisión real debe medirse en Honor 400 Pro y Mini 2.
-- EfficientDet-Lite2 INT8 procesa cuadros de hasta 640 px. Persona, bicicleta y motocicleta reciben IDs asociados por posición, solapamiento y predicción breve; el usuario puede tocar una caja para marcarla. Los bordes conservan durante 3,5 s recordatorios de textura u objetos, pero no reconocen árboles/ramas ni observan fuera de cámara. Distancia en metros sigue no validada.
+- EfficientDet-Lite2 INT8 procesa cuadros de hasta 640 px. Persona, bicicleta y motocicleta reciben IDs asociados por posición, solapamiento y predicción breve; el usuario puede tocar una caja para marcarla. Los bordes conservan durante 3,5 s recordatorios de textura u objetos, pero no observan fuera de cámara. Distancia en metros sigue no validada.
+- La vegetación y las ramas no usan una clase COCO: las estima `VegetationEstimator` con color, textura y orientación de bordes, en cuadros reducidos a 176 px de ancho. Dibuja su propia caja (`POSIBLE VEGETACIÓN`, `POSIBLE RAMA`) y solo alerta. Dispone de 8 pruebas unitarias con cuadros sintéticos (cielo limpio, copa densa en el corredor, vegetación en una esquina, superficie verde lisa, pared gris, rama fina diagonal, tablero de alta frecuencia y entrada inválida). Es una heurística: su precisión real, sus falsos positivos y su comportamiento con follaje real no están medidos.
 - El simulador autónomo está aislado del SDK DJI. Una prueba unitaria ejecuta 1.200 pasos, exige movimiento, una maniobra de evitación o detención y ausencia de colisión virtual. Los obstáculos están programados y no prueban percepción real.
 - La grabación ambiente del Honor se guarda como pista temporal AAC. Al elegir el video más reciente de la microSD, MediaExtractor/MediaMuxer alinea ambas pistas y guarda una copia con audio en Galería; el original DJI permanece intacto.
 - El modo de entrada de voz del teléfono puede atenuar ruido según el fabricante, pero no elimina de forma garantizada el sonido de hélices. Acercar el teléfono al sujeto o usar un micrófono externo mejora la relación señal/ruido.
@@ -33,6 +34,7 @@ Sesión con Honor 400 Pro (Android 16), RC-N1 y DJI Mini 2, APK `FarusFly-0.9.32
 - Repetir la sesión de tierra registrando cifras: tiempo de descarga por archivo, desfase de audio al inicio y al final de clips de 1, 5 y 10 minutos, batería y temperatura del Honor tras 20–30 minutos de uso.
 - Medir latencia p50/p95, FPS y precisión/recall de personas, bicicletas y vehículos con videos etiquetados y referencias de distancia. Las cajas no miden metros ni despejan una ruta. EfficientDet-Lite2 no tiene etiquetas árbol/ramas.
 - Probar la app en vuelo real, siempre con control manual del piloto: vista en directo, grabación 4K/30 en la microSD, alertas de IA sobre terreno real y descarga del clip después de aterrizar. No hay vuelo autónomo ni evitación de obstáculos.
+- Medir la estimación de vegetación y ramas con imágenes reales del Mini 2: árboles a distintas distancias y horas del día, ramas finas contra cielo, follaje seco, sombras, paredes y toldos verdes. Registrar aciertos y falsos positivos antes de describirla como reconocimiento. Una caja ausente no despeja la ruta.
 
 ## Límites
 

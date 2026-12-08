@@ -1,4 +1,4 @@
-# FarusFly AI 0.9.32 - Centro DJI + visión local
+# FarusFly AI 0.9.33 - Centro DJI + visión local
 
 Aplicación Android para DJI Mini 2 basada en DJI Mobile SDK V4.18. El Centro de Vuelo reúne funciones accesibles del controlador, cámara y sensores DJI, junto con herramientas creativas y análisis visual experimental de FarusFly.
 
@@ -22,7 +22,8 @@ El piloto sigue siendo responsable de revisar punto de origen, altura RTH, obst�
 
 - El APK abre directamente la pantalla de vuelo. Al conectar el Mini 2, activa la vista DJI automáticamente y reintenta si tarda en llegar el video.
 - La vista DJI conserva toda la imagen; el botón pequeño 9:16 muestra u oculta las dos líneas guía del recorte vertical.
-- IA local con EfficientDet-Lite2 INT8 y categorías COCO, empaquetado para funcionar sin Internet. Analiza cuadros de hasta 640 px, dibuja cajas con confianza y permite tocar una persona, bicicleta o motocicleta para mantener un ID visual con predicción corta ante oclusiones. Los bordes muestran recordatorios recientes de textura u objetos laterales. COCO no contiene clases de árboles/ramas; el recordatorio no equivale a reconocerlos. Muestra tamaño aparente, no metros, y no controla el vuelo. La precisión y latencia siguen pendientes de prueba en Honor/Mini 2.
+- IA local con EfficientDet-Lite2 INT8 y categorías COCO, empaquetado para funcionar sin Internet. Analiza cuadros de hasta 640 px, dibuja cajas con confianza y permite tocar una persona, bicicleta o motocicleta para mantener un ID visual con predicción corta ante oclusiones. Los bordes muestran recordatorios recientes de textura u objetos laterales. Muestra tamaño aparente, no metros, y no controla el vuelo. La precisión y latencia siguen pendientes de prueba en Honor/Mini 2.
+- Estimación de vegetación y ramas sobre la misma vista: analiza color, textura y orientación de bordes, dibuja su propia caja (`POSIBLE VEGETACIÓN`, `POSIBLE RAMA`) y avisa en la barra de estado. Es una heurística, no un modelo entrenado: puede fallar con paredes verdes, toldos, sombras o ramas muy finas. No mide distancias, no frena y no pilota. La precisión real de esta estimación no está medida.
 - Se quitó la grabación de la vista del teléfono. La grabación nativa DJI sigue disponible en 4K/30 y guarda el original en la microSD.
 - Audio ambiente opcional desde el micrófono del teléfono. La sincronización estima los inicios a partir de la petición/confirmación DJI, ajusta la deriva de reloj usando la duración de las pistas y permite un ajuste manual persistente: mantén pulsado MIC para calibrarlo. Esto corrige desfases constantes, pero la precisión final necesita probarse con clips reales del RC-N1/Mini 2/Honor. El original DJI queda intacto.
 - Studio con simulador local, autonomía virtual aislada, obstáculos programados (árbol, ramas y muralla), perfiles para bici/moto, Reverse Reveal AI y ejemplos de QuickShots. Las etiquetas del simulador no provienen de la cámara.
@@ -37,7 +38,7 @@ La imagen en vivo nunca se recorta: las guías 9:16 se pueden mostrar u ocultar 
 
 ## Compilación y estado
 
-Versión candidata 0.9.32 (versionCode 50). Las pruebas unitarias incluyen asociación temporal, memoria lateral y 1.200 pasos del simulador autónomo aislado sin colisión virtual. GitHub Actions debe ejecutar pruebas y compilar el APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI y simulación no demuestran que la conexión, cámara, seguimiento visual ni acceso microSD funcionen en Honor 400 Pro/Mini 2: aún requieren prueba física.
+Versión candidata 0.9.33 (versionCode 51). Las pruebas unitarias incluyen asociación temporal, memoria lateral, la estimación de vegetación y ramas sobre cuadros sintéticos y 1.200 pasos del simulador autónomo aislado sin colisión virtual. GitHub Actions debe ejecutar pruebas y compilar el APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI y simulación no demuestran que la conexión, cámara, seguimiento visual ni acceso microSD funcionen en Honor 400 Pro/Mini 2: aún requieren prueba física.
 
 La clave DJI se configura en CI como secreto `DJI_APP_KEY`; no la añadas al código ni a commits.
 
@@ -45,6 +46,8 @@ La clave DJI se configura en CI como secreto `DJI_APP_KEY`; no la añadas al có
 
 Consulta [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md) para la matriz funcional, investigación de modelos, licencias, pruebas y criterios comerciales.
 
-## Novedades 0.9.32
+## Novedades 0.9.33
 
-Se añade selección táctil y seguimiento visual por ID para persona, bicicleta y motocicleta, predicción breve para recuperar oclusiones y recordatorios laterales recientes. Studio incorpora un controlador autónomo exclusivamente virtual que sigue un objetivo y evita o se detiene ante obstáculos programados. Ninguno de estos módulos envía movimiento al Mini 2. Árboles/ramas reales, distancia métrica, rendimiento y precisión siguen sin estar resueltos y requieren datos/modelos y pruebas físicas.
+Se añade una estimación de vegetación y ramas sobre la imagen en directo. Trabaja con color, textura y orientación de bordes, dibuja su propia caja y avisa en la barra de estado. No es un modelo entrenado ni una clase COCO: no mide distancias, no frena, no pilota y una ausencia de aviso no significa que el camino esté libre. Su precisión y sus falsos positivos aún deben medirse con imágenes reales del Mini 2.
+
+En 0.9.32 se añadió selección táctil y seguimiento visual por ID para persona, bicicleta y motocicleta, predicción breve para recuperar oclusiones y recordatorios laterales recientes. Studio incorpora un controlador autónomo exclusivamente virtual que sigue un objetivo y evita o se detiene ante obstáculos programados. Ninguno de estos módulos envía movimiento al Mini 2. La distancia métrica, el rendimiento y la precisión de la IA siguen sin estar resueltos y requieren pruebas físicas.
