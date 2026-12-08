@@ -2,7 +2,7 @@
 
 ## Evidencia disponible en la rama candidata
 
-- La candidata 0.9.32 (versionCode 50) conserva las mejoras de audio ambiente, microSD y captura de la base 0.9.31. La precisión real debe medirse en Honor 400 Pro y Mini 2.
+- La candidata 0.9.33 (versionCode 51) añade la estimación de vegetación y ramas sobre la vista en directo y conserva todo lo de 0.9.32 (audio ambiente, microSD, captura y seguimiento visual). La precisión real debe medirse en Honor 400 Pro y Mini 2.
 - EfficientDet-Lite2 INT8 procesa cuadros de hasta 640 px. Persona, bicicleta y motocicleta reciben IDs asociados por posición, solapamiento y predicción breve; el usuario puede tocar una caja para marcarla. Los bordes conservan durante 3,5 s recordatorios de textura u objetos, pero no observan fuera de cámara. Distancia en metros sigue no validada.
 - La vegetación y las ramas no usan una clase COCO: las estima `VegetationEstimator` con color, textura y orientación de bordes, en cuadros reducidos a 176 px de ancho. Dibuja su propia caja (`POSIBLE VEGETACIÓN`, `POSIBLE RAMA`) y solo alerta. Dispone de 8 pruebas unitarias con cuadros sintéticos (cielo limpio, copa densa en el corredor, vegetación en una esquina, superficie verde lisa, pared gris, rama fina diagonal, tablero de alta frecuencia y entrada inválida). Es una heurística: su precisión real, sus falsos positivos y su comportamiento con follaje real no están medidos.
 - El simulador autónomo está aislado del SDK DJI. Una prueba unitaria ejecuta 1.200 pasos, exige movimiento, una maniobra de evitación o detención y ausencia de colisión virtual. Los obstáculos están programados y no prueban percepción real.
@@ -28,6 +28,14 @@ Sesión con Honor 400 Pro (Android 16), RC-N1 y DJI Mini 2, APK `FarusFly-0.9.32
 - La app registrada en DJI Developer sigue siendo FARUSFLY (ID 202569), tipo Mobile SDK, plataforma Android, Package Name `cl.farus.farusfly`; el metadato `com.dji.sdk.API_KEY` del APK coincide con la clave del portal (misma huella SHA-256).
 - Registro cualitativo del operador: no se anotaron tiempos de descarga, desfase exacto de audio, porcentaje de batería consumido, temperatura del teléfono ni precisión/recall de la IA. Esos valores siguen sin medir.
 - No se realizó ninguna prueba de vuelo. Las alertas de IA se validaron con el dron inmóvil y no se usaron para decidir que una ruta estaba despejada.
+
+## APK candidata 0.9.33 de CI
+
+- Artefacto del workflow del commit `bb026a1` (run `48134952871`, conclusión `success`), descargado como `FarusFly-0.9.33-CI.zip`.
+- APK `app-debug.apk`: 136.645.827 bytes, SHA-256 `7580d54cb237ac5a5619c24a5670c2b2026e69769ba413bc227d71deefcecd17`, `versionCode 51`, `versionName 0.9.33`, `minSdk 26`, `targetSdk 36`.
+- El metadato `com.dji.sdk.API_KEY` del APK tiene 24 caracteres, no es el marcador de relleno y su huella SHA-256 coincide con la clave real registrada en el portal DJI. La clave no se imprime ni se documenta.
+- Firma verificada con el esquema v2 de Android. **La huella del certificado de firma cambia en cada compilación de CI**, porque el runner crea un `debug.keystore` nuevo. Por eso esta APK no se instala como actualización sobre la 0.9.32: hay que desinstalar FarusFly antes de instalar la 0.9.33, y eso borra los datos locales de la app. No es un fallo de la app.
+- Sigue siendo una APK de depuración de CI, no un release comercial firmado.
 
 ## Validación pendiente
 
