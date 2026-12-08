@@ -1,6 +1,6 @@
 # FarusFly AI — auditoría técnica y documento maestro
 
-**Actualizado:** 5 de diciembre de 2026  
+**Actualizado:** 8 de diciembre de 2026
 **Aplicación:** FarusFly AI · `cl.farus.farusfly`  
 **Aeronave objetivo:** DJI Mini 2 · DJI Mobile SDK V4.18  
 **Teléfono objetivo:** Honor 400 Pro · Snapdragon 8 Gen 3 · Android 16
@@ -12,12 +12,16 @@ Este documento es la referencia vigente de alcance, estado comprobado, selecció
 - `main` continúa en la versión 0.8.8. No hay una publicación marcada como estable mediante tag o GitHub Release.
 - La rama de trabajo anterior llegó a 0.9.6 y produjo un APK de depuración en GitHub Actions. Esa compilación confirma empaquetado, no funcionamiento con el control ni el dron.
 - Se conservaron una rama de respaldo `codex/farusfly-ai-backup-v0.9.6-20261202` y una rama separada `codex/farusfly-ai-20261202` para esta auditoría.
-- La candidata actual de esta rama es 0.9.21, `versionCode 39`. El nuevo detector y la secuencia de foto se entregan para CI; resultado y artefacto se deben asociar al commit final. La validación física del Honor 400 Pro/Mini 2 sigue pendiente.
+- La candidata local actual es 0.9.32, `versionCode 50`. Añade seguimiento visual y autonomía exclusivamente simulada; resultado y artefacto se deben asociar al commit final. La validación física del Honor 400 Pro/Mini 2 sigue pendiente.
 - La clave DJI se inyecta como secreto de CI y no se escribe en este documento ni en el código fuente.
 
 ## Funciones y estado comprobable
 
-## Actualización candidata 0.9.21
+## Actualización candidata 0.9.32
+
+- **Seguimiento visual:** persona, bicicleta y motocicleta pueden seleccionarse por toque y conservar un ID mediante asociación geométrica y predicción corta. No identifica biométricamente al sujeto y puede cambiar o perder el ID.
+- **Memoria lateral reciente:** mantiene durante 3,5 segundos recordatorios de objetos o textura en los bordes visibles. No es un mapa del paisaje, no observa fuera de cámara y no reconoce ramas o árboles.
+- **Autonomía virtual:** Studio ejecuta un controlador 2-D aislado con objetivo y obstáculos programados. Las pruebas de simulación no habilitan ni justifican comandos autónomos en el Mini 2.
 
 - **Obturador DJI:** el botón circular cambia la cámara a `SHOOT_PHOTO`, fija `SINGLE` y envía `startShootPhoto`. La aplicación solo muestra aceptación cuando el callback DJI responde sin error. DJI documenta esta secuencia para Mobile SDK V4; la prueba física con Mini 2 aún está pendiente.
 - **Fotograma desde microSD:** como modo separado y como alternativa ante error de captura, se selecciona un video MP4/MOV, se descarga el original, se elige un instante con vista previa y se guarda el JPEG en `Pictures/FarusFly`. Es un cuadro de video, no una imagen fija del sensor.
@@ -29,10 +33,10 @@ Este documento es la referencia vigente de alcance, estado comprobado, selecció
 | Registro DJI y detección del producto | Implementado con DJI SDK V4; se centraliza el registro para que varias pantallas no registren la app dos veces | Falta prueba física con RC-N1, Mini 2 y Honor 400 Pro |
 | Vista previa DJI | Decodificación de video DJI en la app | Falta comprobar estabilidad, rotación, latencia y reinicios del proceso en el equipo real |
 | Telemetría, calibración, cámara, RTH y ajustes de vuelo | Controles reales del SDK en Centro de Vuelo; el RTH y algunos cambios solicitan confirmación | No se han validado en vuelo; probar en tierra y con hélices retiradas cuando sea posible |
-| IA visual de la vista | EfficientDet-Lite2 INT8 local procesa cuadros de hasta 640 px con categorías COCO, cajas finas y alerta visual en zona central | Incluye persona, bicicleta, motocicleta, auto, bus y camión entre sus clases generales. COCO no incluye árboles/ramas. No estima metros, no sigue identidad ni pilota. Una ausencia de alerta no significa que la ruta esté libre. Precisión y latencia en Honor pendientes |
+| IA visual de la vista | EfficientDet-Lite2 INT8 local procesa cuadros de hasta 640 px con categorías COCO, cajas finas, IDs geométricos y alerta visual | Incluye persona, bicicleta y motocicleta entre sus clases generales. El ID no reconoce identidad. COCO no incluye árboles/ramas. No estima metros ni pilota. Una ausencia de alerta no significa que la ruta esté libre. Precisión y latencia en Honor pendientes |
 | Grabación 9:16 o 16:9 | MP4 nativo DJI en microSD a 4K/30; lista y descarga a Galería del teléfono. MP4 local de vista previa opcional a 720×1280 o 1280×720 y objetivo de hasta 24 fps con micrófono; botón superior alterna a vista horizontal completa | No es video nativo vertical ni 4K; el video original de mayor calidad se graba en microSD desde cámara DJI |
 | GPS y GPX | Importa puntos de ruta, calcula distancia geodésica y dibuja la ruta para revisión | No envía GPX al Mini 2 ni sigue una bicicleta en vivo |
-| Seguimiento de objetivo, QuickShots, Reverse Reveal, gestos y práctica | Hay configuración o simulación gráfica en Studio | No son órdenes de vuelo, reconocimiento real de gestos ni edición de video procesada |
+| Seguimiento de objetivo, QuickShots, Reverse Reveal, gestos y práctica | Hay seguimiento visual de cajas y simulación autónoma 2-D en Studio | No son órdenes de vuelo, reconocimiento biométrico, reconocimiento real de gestos ni edición de video procesada |
 | Distancia, mapa 3D y memoria 360° | No implementados | Requieren percepción, calibración, posición/actitud sincronizadas y pruebas de error |
 | Evasión, frenado y navegación autónoma | No implementados | No se deben activar con estimación monocular experimental; el Mini 2 no admite evitación de obstáculos ni seguimiento visual automático; su sistema inferior de posicionamiento no equivale a detección frontal y lateral de obstáculos |
 

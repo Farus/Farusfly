@@ -33,6 +33,8 @@ Studio muestra ejemplos de Dronie, Helix, Rocket, Circle y Boomerang. Son rutas 
 
 El mapa es un plano local en metros desde el despegue virtual. Controles de avance, retroceso, izquierda, derecha, subida y bajada actualizan distancia y altura. No lee ni altera GPS, ni controla la aeronave.
 
+La autonomía virtual añade un objetivo móvil y obstáculos perfectos etiquetados como árbol, ramas y muralla. El dron virtual intenta mantener 10 m de separación, busca un desvío lateral y se detiene si no encuentra un corredor con margen. Estas etiquetas pertenecen al escenario programado: no significan que la cámara o el modelo del APK reconozcan esos elementos en el mundo real. La salida hacia DJI permanece bloqueada.
+
 ## Video y audio
 
 - 9:16 es un preset de encuadre. La cámara Mini 2 graba 4K horizontal; un recorte vertical reduce la zona original y el escalado a salida 4K no añade detalle nativo.

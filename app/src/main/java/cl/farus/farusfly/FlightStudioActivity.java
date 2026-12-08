@@ -42,6 +42,7 @@ public final class FlightStudioActivity extends Activity {
     private TextView exportSummary;
     private TextView gestureSummary;
     private TextView flightSummary;
+    private TextView autonomousSummary;
     private FlightStudioPreview shotPreview;
     private FlightSimulatorView simulatorView;
     private SeekBar shotProgress;
@@ -62,6 +63,10 @@ public final class FlightStudioActivity extends Activity {
     private float altitudeM = 8f;
     private float stepM = 5f;
     private boolean playing;
+    private final AutonomousFlightSimulator autonomousSimulator = new AutonomousFlightSimulator();
+    private boolean autonomousPlaying;
+    private Button autonomousButton;
+    private final Runnable autonomousAnimation = this::advanceAutonomousSimulator;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -311,6 +316,50 @@ public final class FlightStudioActivity extends Activity {
         addButton(row3, "Reiniciar", () -> { eastM = 0; northM = 0; altitudeM = 8; refreshFlightSummary(); });
         addToRoot(row3);
         refreshFlightSummary();
+
+        addText(root, "AUTONOMÍA VIRTUAL AISLADA", 15, MINT, true);
+        addText(root, "Sigue un objetivo virtual a 5 m de altura y evita obstáculos conocidos del escenario. "
+                        + "No usa cámara, GPS ni SDK DJI.", 14, MUTED, false);
+        autonomousSummary = addPanel(root);
+        autonomousButton = button("▶ Iniciar autonomía virtual", this::toggleAutonomousSimulator);
+        addToRoot(autonomousButton);
+        Button resetAutonomous = button("Reiniciar escenario virtual", this::resetAutonomousSimulator);
+        addToRoot(resetAutonomous);
+        showAutonomousState(autonomousSimulator.reset());
+    }
+
+    private void toggleAutonomousSimulator() {
+        autonomousPlaying = !autonomousPlaying;
+        autonomousButton.setText(autonomousPlaying
+                ? "Ⅱ Pausar autonomía virtual" : "▶ Continuar autonomía virtual");
+        handler.removeCallbacks(autonomousAnimation);
+        if (autonomousPlaying) handler.post(autonomousAnimation);
+    }
+
+    private void advanceAutonomousSimulator() {
+        if (!autonomousPlaying) return;
+        showAutonomousState(autonomousSimulator.step(0.1));
+        handler.postDelayed(autonomousAnimation, 100L);
+    }
+
+    private void resetAutonomousSimulator() {
+        autonomousPlaying = false;
+        handler.removeCallbacks(autonomousAnimation);
+        if (autonomousButton != null) autonomousButton.setText("▶ Iniciar autonomía virtual");
+        showAutonomousState(autonomousSimulator.reset());
+    }
+
+    private void showAutonomousState(AutonomousFlightSimulator.Snapshot snapshot) {
+        if (simulatorView != null) simulatorView.setAutonomousState(snapshot);
+        if (autonomousSummary != null) {
+            autonomousSummary.setText(String.format(Locale.forLanguageTag("es-CL"),
+                    "%s\nDron virtual N %.1f / E %.1f m · objetivo N %.1f / E %.1f m\n"
+                            + "Separación mínima virtual %.1f m · colisión: %s\n"
+                            + "SALIDA DJI: BLOQUEADA · simulación local únicamente.",
+                    snapshot.state, snapshot.droneNorthM, snapshot.droneEastM,
+                    snapshot.targetNorthM, snapshot.targetEastM,
+                    snapshot.minimumClearanceM, snapshot.collision ? "SÍ" : "NO"));
+        }
     }
 
     private void refreshFlightSummary() {
@@ -512,6 +561,8 @@ public final class FlightStudioActivity extends Activity {
 
     @Override protected void onDestroy() {
         pauseShot();
+        autonomousPlaying = false;
+        handler.removeCallbacks(autonomousAnimation);
         super.onDestroy();
     }
 }

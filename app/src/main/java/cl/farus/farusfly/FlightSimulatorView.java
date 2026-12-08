@@ -12,13 +12,25 @@ public final class FlightSimulatorView extends View {
     private float eastM;
     private float northM;
     private float altitudeM = 8f;
+    private AutonomousFlightSimulator.Snapshot autonomousState;
 
     public FlightSimulatorView(Context context) { super(context); }
 
     public void setPosition(float east, float north, float altitude) {
+        autonomousState = null;
         eastM = east;
         northM = north;
         altitudeM = altitude;
+        invalidate();
+    }
+
+    public void setAutonomousState(AutonomousFlightSimulator.Snapshot state) {
+        autonomousState = state;
+        if (state != null) {
+            eastM = (float) state.droneEastM;
+            northM = (float) state.droneNorthM;
+            altitudeM = (float) state.altitudeM;
+        }
         invalidate();
     }
 
@@ -32,9 +44,29 @@ public final class FlightSimulatorView extends View {
         for (int i = 1; i < 6; i++) canvas.drawLine(0, h * i / 6f, w, h * i / 6f, paint);
 
         float cx = w / 2f, cy = h / 2f;
-        float scale = Math.min(w, h) / 220f;
+        float scale = Math.min(w, h) / 105f;
         float x = cx + clamp(eastM * scale, -w * .40f, w * .40f);
         float y = cy - clamp(northM * scale, -h * .40f, h * .40f);
+
+        if (autonomousState != null) {
+            for (AutonomousFlightSimulator.Obstacle obstacle : autonomousState.obstacles) {
+                float obstacleX = cx + (float) obstacle.eastM * scale;
+                float obstacleY = cy - (float) obstacle.northM * scale;
+                paint.setColor(0xAAFF6B6B);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(obstacleX, obstacleY,
+                        Math.max(5f, (float) obstacle.radiusM * scale), paint);
+                paint.setColor(Color.WHITE);
+                paint.setTextSize(10f);
+                canvas.drawText(obstacle.label, obstacleX + 5f, obstacleY - 6f, paint);
+            }
+            float targetX = cx + (float) autonomousState.targetEastM * scale;
+            float targetY = cy - (float) autonomousState.targetNorthM * scale;
+            paint.setColor(0xFFFFCA78);
+            canvas.drawCircle(targetX, targetY, 9f, paint);
+            paint.setColor(Color.WHITE);
+            canvas.drawText("OBJETIVO", targetX + 10f, targetY, paint);
+        }
 
         paint.setColor(0x55FFCA78);
         paint.setStyle(Paint.Style.STROKE);
@@ -46,6 +78,9 @@ public final class FlightSimulatorView extends View {
         paint.setColor(0xFF85EAD4);
         canvas.drawLine(cx, cy, x, y, paint);
         canvas.drawCircle(x, y, 10f, paint);
+        if (autonomousState != null) {
+            canvas.drawText("DRON VIRTUAL", x + 12f, y - 8f, paint);
+        }
         paint.setColor(Color.WHITE);
         paint.setTextSize(13f);
         canvas.drawText("DESPEGUE", cx + 12, cy - 9, paint);
