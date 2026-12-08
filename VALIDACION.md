@@ -18,15 +18,21 @@
 - El video copiado se guarda en `Movies/FarusFly` y queda disponible desde Galería; el original de la tarjeta no se modifica.
 - Para probarlo hacen falta el Mini 2 encendido y en tierra, RC-N1 conectado al teléfono, tarjeta microSD insertada y FarusFly registrada correctamente en DJI.
 
-## Validación física pendiente
+## Validación física en tierra (8 de diciembre de 2026)
 
-- Instalar y abrir en Honor 400 Pro con Android 16; revisar cierres, permisos, navegación y uso prolongado.
-- Selector de captura compacto: probar en tierra el cambio a modo Foto, captura única `startShootPhoto` y respuesta del callback; verificar el archivo en la microSD desde DJI Fly. Si DJI rechaza el disparo, probar el flujo de fotograma microSD y confirmar el JPEG en `Pictures/FarusFly`. Iniciar y detener video 4K/30 desde FarusFly.
-- Probar RC-N1 y Mini 2: registro, vista automática, obturador de foto, modo fotograma JPEG, inicio/detención de grabación 4K/30, microSD, miniaturas, descarga, IA local, alarma sonora y guías 9:16.
-- Con el dron inmóvil y sin hélices, activar IA, tocar cajas de persona/bicicleta/motocicleta y medir continuidad de ID, recuperación tras oclusión, falsos cambios de objetivo y recordatorios laterales. No usar estas alertas para decidir que una ruta está despejada.
-- Conceder RECORD_AUDIO y comprobar MIC ON, captura ambiente, parada y mezcla automática del clip más reciente; verificar que el MP4 final tenga pista de audio y el original de microSD permanezca intacto. Probar el ajuste fino MIC pulsado y medir desfase al inicio y al final de clips de 1, 5 y 10 minutos.
-- Verificar controles del Centro con aeronave en tierra; no probar modos de vuelo automáticos.
-- Medir latencia p50/p95, FPS, precisión/recall de personas, bicicletas, vehículos, árboles y ramas, consumo y temperatura del Honor 400 Pro con videos etiquetados y referencias de distancia. Las cajas no miden metros ni despejan una ruta. EfficientDet-Lite2 no tiene etiquetas árbol/ramas.
+Sesión con Honor 400 Pro (Android 16), RC-N1 y DJI Mini 2, APK `FarusFly-0.9.32-DJI-debug.apk` obtenida del artefacto de CI (136.639.239 bytes, SHA-256 `a285209b14ff8bea860adc51053d85d56a811e58046e618c059273c9fda2e3c9`). El Mini 2 permaneció en el suelo, con hélices retiradas y motores apagados durante toda la sesión.
+
+- El operador informa que se completaron sin fallos los bloques de captura y microSD (foto, video 4K/30, miniaturas, descarga, clip corto), audio ambiente y ajuste de sincronización, alertas de IA con persona, bicicleta, motocicleta y auto, exportación 9:16, Centro de Vuelo en tierra, estabilidad de la sesión y simulador del Studio.
+- El error `INVALID_APP_KEY` (255) observado en sesiones anteriores no se reprodujo con esta APK. Corresponde a una compilación previa sin la clave real en el manifiesto, no a un fallo del registro DJI ni de la app.
+- La app registrada en DJI Developer sigue siendo FARUSFLY (ID 202569), tipo Mobile SDK, plataforma Android, Package Name `cl.farus.farusfly`; el metadato `com.dji.sdk.API_KEY` del APK coincide con la clave del portal (misma huella SHA-256).
+- Registro cualitativo del operador: no se anotaron tiempos de descarga, desfase exacto de audio, porcentaje de batería consumido, temperatura del teléfono ni precisión/recall de la IA. Esos valores siguen sin medir.
+- No se realizó ninguna prueba de vuelo. Las alertas de IA se validaron con el dron inmóvil y no se usaron para decidir que una ruta estaba despejada.
+
+## Validación pendiente
+
+- Repetir la sesión de tierra registrando cifras: tiempo de descarga por archivo, desfase de audio al inicio y al final de clips de 1, 5 y 10 minutos, batería y temperatura del Honor tras 20–30 minutos de uso.
+- Medir latencia p50/p95, FPS y precisión/recall de personas, bicicletas y vehículos con videos etiquetados y referencias de distancia. Las cajas no miden metros ni despejan una ruta. EfficientDet-Lite2 no tiene etiquetas árbol/ramas.
+- Probar la app en vuelo real, siempre con control manual del piloto: vista en directo, grabación 4K/30 en la microSD, alertas de IA sobre terreno real y descarga del clip después de aterrizar. No hay vuelo autónomo ni evitación de obstáculos.
 
 ## Límites
 

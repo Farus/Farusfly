@@ -2,6 +2,8 @@ package cl.farus.farusfly;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.function.Consumer;
@@ -18,6 +20,7 @@ public final class DjiConnection {
 
     private static final Object SDK_LOCK = new Object();
     private static final Set<DjiConnection> CLIENTS = new CopyOnWriteArraySet<>();
+    private static volatile Context sAppContext;
     private static volatile boolean sdkRegistering;
     private static volatile boolean sdkRegistered;
 
@@ -42,7 +45,7 @@ public final class DjiConnection {
                     sdkRegistering = false;
                     sdkRegistered = false;
                 }
-                publishStatus("Error de registro DJI: " + String.valueOf(error));
+                publishStatus(describeRegistrationError(error));
             }
         }
 
@@ -80,6 +83,7 @@ public final class DjiConnection {
     public DjiConnection(Context context, Listener listener, ProductListener productListener,
                          Consumer<String> stage) {
         this.context = context.getApplicationContext();
+        sAppContext = this.context;
         this.listener = listener;
         this.productListener = productListener;
         this.stage = stage;
@@ -140,6 +144,27 @@ public final class DjiConnection {
     public void close() {
         closed = true;
         CLIENTS.remove(this);
+    }
+
+    /**
+     * Describes a registration failure without ever printing the app key.
+     * DJI's server rejects a key that does not match the registered package name.
+     */
+    static String describeRegistrationError(DJIError error) {
+        String detail = String.valueOf(error);
+        Context context = sAppContext;
+        if (context == null) return "Error de registro DJI: " + detail;
+        return AppKeyDiagnostics.buildMessage(detail, context.getPackageName(), readAppKey(context));
+    }
+
+    private static String readAppKey(Context context) {
+        try {
+            ApplicationInfo info = context.getPackageManager()
+                    .getApplicationInfo(context.getPackageName(), PackageManager.GET_META_DATA);
+            return info.metaData == null ? null : info.metaData.getString("com.dji.sdk.API_KEY");
+        } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
+            return null;
+        }
     }
 
     private void notifyStatus(String message) {
