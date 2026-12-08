@@ -323,6 +323,7 @@ public final class VisualObstacleGuard {
                 || selectedTemporarilyLost || selectionExpired;
         framesAnalyzed++;
         String summary;
+        boolean vegetationSummaryUsed = false;
         if (selectionExpired) {
             summary = "SEGUIMIENTO VISUAL PERDIDO. Mantén el vuelo manual y toca nuevamente el objetivo.";
         } else if (selectedTemporarilyLost) {
@@ -338,8 +339,9 @@ public final class VisualObstacleGuard {
             summary = String.format(Locale.ROOT,
                     "ALERTA PREVENTIVA: %s ocupa %.0f%% del encuadre. Reduce el avance y maniobra manualmente.",
                     largestObjectLabel, largestObjectCoverage * 100f);
-        } else if (vegetationAlert) {
+        } else if (vegetation.hasRegion()) {
             summary = vegetation.detail;
+            vegetationSummaryUsed = true;
         } else if (alert) {
             summary = "ALERTA VISUAL: " + String.join(", ", classes)
                     + " cruza la zona central; reduce el avance y maniobra manualmente.";
@@ -353,7 +355,7 @@ public final class VisualObstacleGuard {
             summary += String.format(Locale.ROOT, " Tamaño aparente %.0f%% del cuadro.",
                     largestObjectHeight * 100f);
         }
-        if (!vegetationAlert && vegetation.hasRegion()) {
+        if (!vegetationSummaryUsed && vegetation.hasRegion()) {
             summary += " " + vegetation.detail;
         }
         summary += " Sin distancia validada ni frenado automático; vegetación y ramas se estiman"

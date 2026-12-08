@@ -226,8 +226,8 @@ public final class VegetationEstimator {
                         centralRatio * 100f);
             }
         } else {
-            detail = "AVISO VISUAL: " + tag + " posible fuera del corredor central. "
-                    + "Confirma visualmente; no es un modelo entrenado.";
+            detail = "AVISO VISUAL: " + tag + " posible. Confirma visualmente; "
+                    + "no es un modelo entrenado ni una orden de vuelo.";
         }
 
         return new Result(vegetationRatio, centralRatio, branch.score,
