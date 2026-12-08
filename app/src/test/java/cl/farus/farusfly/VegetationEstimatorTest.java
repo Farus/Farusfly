@@ -185,6 +185,17 @@ public class VegetationEstimatorTest {
     }
 
     @Test
+    public void messagesNeverClaimVegetationIsOutsideTheCorridor() {
+        int[] pixels = clearSky();
+        fillCanopy(pixels, 0.02f, 0.05f, 0.30f, 0.40f, 5L);
+
+        VegetationEstimator.Result result =
+                VegetationEstimator.analyze(pixels, WIDTH, HEIGHT);
+
+        assertFalse(result.detail.contains("fuera del corredor"));
+    }
+
+    @Test
     public void invalidInputIsSafe() {
         assertEquals(VegetationEstimator.LEVEL_NONE,
                 VegetationEstimator.analyze(null, 0, 0).level());
