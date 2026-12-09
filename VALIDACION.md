@@ -31,10 +31,10 @@ Sesión con Honor 400 Pro (Android 16), RC-N1 y DJI Mini 2, APK `FarusFly-0.9.32
 
 ## APK candidata 0.9.33 de CI
 
-- Artefacto del workflow del commit `bb026a1` (run `48134952871`, conclusión `success`), descargado como `FarusFly-0.9.33-CI.zip`.
-- APK `app-debug.apk`: 136.645.827 bytes, SHA-256 `7580d54cb237ac5a5619c24a5670c2b2026e69769ba413bc227d71deefcecd17`, `versionCode 51`, `versionName 0.9.33`, `minSdk 26`, `targetSdk 36`.
+- Artefacto del workflow del commit `2684fbf` (run `48135858204`, conclusión `success`), descargado como `FarusFly-0.9.33-final.zip` y copiado a `FarusFly-0.9.33-CI-debug.apk`.
+- APK `app-debug.apk`: 136.645.827 bytes, SHA-256 `e324730120ea8f76e7be9709cacf088db8706d4dfdf0dc828067c639bea63c1d`, `versionCode 51`, `versionName 0.9.33`, `minSdk 26`, `targetSdk 36`.
 - El metadato `com.dji.sdk.API_KEY` del APK tiene 24 caracteres, no es el marcador de relleno y su huella SHA-256 coincide con la clave real registrada en el portal DJI. La clave no se imprime ni se documenta.
-- Firma verificada con el esquema v2 de Android. **La huella del certificado de firma cambia en cada compilación de CI**, porque el runner crea un `debug.keystore` nuevo. Por eso esta APK no se instala como actualización sobre la 0.9.32: hay que desinstalar FarusFly antes de instalar la 0.9.33, y eso borra los datos locales de la app. No es un fallo de la app.
+- Firma verificada con el esquema v2 de Android, certificado `804cf2b572461ddacc634efb5328b5c0ce9ad0b13689cf1245c3e42214f20b8a`. **La huella del certificado de firma cambia en cada compilación de CI**, porque el runner crea un `debug.keystore` nuevo. Por eso esta APK no se instala como actualización sobre la 0.9.32 ni sobre otra compilación anterior: hay que desinstalar FarusFly antes de instalarla, y eso borra los datos locales de la app. No es un fallo de la app.
 - Sigue siendo una APK de depuración de CI, no un release comercial firmado.
 
 ## Validación pendiente
