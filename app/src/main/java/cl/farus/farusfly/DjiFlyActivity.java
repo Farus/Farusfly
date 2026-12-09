@@ -84,6 +84,7 @@ public final class DjiFlyActivity extends Activity {
     private DjiConnection djiConnection;
     private DjiVideoPreview djiVideo;
     private VisualObstacleGuard visualGuard;
+    private SessionRecorder sessionRecorder;
     private TextureView preview;
     private ObstacleOverlayView obstacleOverlay;
     private PortraitGuideView portraitGuideView;
@@ -226,6 +227,10 @@ public final class DjiFlyActivity extends Activity {
                             alert ? 0xFFFF6B6B : aiActive ? MINT : MUTED);
                     if (alert) playObstacleAlarm();
                 }));
+
+        sessionRecorder = SessionRecorder.start(getApplicationContext(),
+                BuildConfig.VERSION_NAME, VisualObstacleGuard.MODEL_ASSET);
+        visualGuard.setHazardSink(sessionRecorder);
 
         djiConnection = new DjiConnection(this,
                 message -> runOnUiThread(() -> { if (!isDestroyed()) updateLink(message); }),
@@ -2158,6 +2163,10 @@ public final class DjiFlyActivity extends Activity {
             pendingAudioSession = null;
         }
         if (visualGuard != null) visualGuard.stop();
+        if (sessionRecorder != null) {
+            sessionRecorder.close();
+            sessionRecorder = null;
+        }
         if (djiVideo != null) djiVideo.stop();
         if (djiConnection != null) djiConnection.close();
         if (obstacleAlarm != null) {

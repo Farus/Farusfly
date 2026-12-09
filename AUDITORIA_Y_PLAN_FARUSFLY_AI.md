@@ -12,7 +12,7 @@ Este documento es la referencia vigente de alcance, estado comprobado, selecció
 - `main` continúa en la versión 0.8.8. No hay una publicación marcada como estable mediante tag o GitHub Release.
 - La rama de trabajo anterior llegó a 0.9.6 y produjo un APK de depuración en GitHub Actions. Esa compilación confirma empaquetado, no funcionamiento con el control ni el dron.
 - Se conservaron una rama de respaldo `codex/farusfly-ai-backup-v0.9.6-20261202` y una rama separada `codex/farusfly-ai-20261202` para esta auditoría.
-- La candidata local actual es 0.9.33, `versionCode 51`. Añade la estimación de vegetación y ramas sobre la vista en directo, además del seguimiento visual y la autonomía exclusivamente simulada de 0.9.32. La validación física de la estimación con follaje real sigue pendiente.
+- La candidata local actual es 0.9.34, `versionCode 52`. Añade el registro de sesión local en JSONL, la firma estable opcional por secretos y la estimación de vegetación y ramas sobre la vista en directo, además del seguimiento visual y la autonomía exclusivamente simulada de 0.9.32. La validación física de la estimación con follaje real sigue pendiente.
 - La clave DJI se inyecta como secreto de CI y no se escribe en este documento ni en el código fuente.
 
 ## Funciones y estado comprobable
@@ -22,6 +22,7 @@ Este documento es la referencia vigente de alcance, estado comprobado, selecció
 - **Seguimiento visual:** persona, bicicleta y motocicleta pueden seleccionarse por toque y conservar un ID mediante asociación geométrica y predicción corta. No identifica biométricamente al sujeto y puede cambiar o perder el ID.
 - **Memoria lateral reciente:** mantiene durante 3,5 segundos recordatorios de objetos o textura en los bordes visibles. No es un mapa del paisaje y no observa fuera de cámara.
 - **Vegetación y ramas:** `VegetationEstimator` analiza color, textura y orientación de bordes en un cuadro reducido a 176 px, dibuja una caja `POSIBLE VEGETACIÓN` o `POSIBLE RAMA` y alerta en la barra de estado. No es un modelo entrenado ni una clase COCO, no estima distancias y puede confundirse con paredes verdes, toldos o sombras. Sus 8 pruebas unitarias usan cuadros sintéticos y no sustituyen una medición con follaje real.
+- **Registro de sesión:** `SessionRecorder` escribe un JSONL local con versión, hash del modelo, dispositivo, eventos de alerta y resumen. `SessionLog` aplica histéresis de 2 s por clase y fuente, limita el archivo y resume los recuentos; sus reglas son Java puro con pruebas unitarias. Es evidencia para medir, no telemetría remota: no se envía fuera del teléfono y un fallo de escritura no interrumpe la vista.
 - **Autonomía virtual:** Studio ejecuta un controlador 2-D aislado con objetivo y obstáculos programados. Las pruebas de simulación no habilitan ni justifican comandos autónomos en el Mini 2.
 
 - **Obturador DJI:** el botón circular cambia la cámara a `SHOOT_PHOTO`, fija `SINGLE` y envía `startShootPhoto`. La aplicación solo muestra aceptación cuando el callback DJI responde sin error. DJI documenta esta secuencia para Mobile SDK V4; la prueba física con Mini 2 aún está pendiente.

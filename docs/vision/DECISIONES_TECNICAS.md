@@ -22,7 +22,7 @@ cada hito.
 | D3 | Rama como **segmentación**, no como cajas | Detección de cajas para ramas | Vigente |
 | D4 | Profundidad monocular solo como experimento | Estimar metros con tamaño aparente | Vigente |
 | D5 | Fusión temporal con histéresis de 2 cuadros | Alertar con un solo cuadro | Vigente |
-| D6 | Registro de sesión local (JSONL) como evidencia | Confiar en la memoria del operador | Planificado |
+| D6 | Registro de sesión local (JSONL) como evidencia | Confiar en la memoria del operador | Implementado (0.9.34) |
 | D7 | Firma estable opcional por secretos | Reinstalar en cada APK de CI | Implementado |
 | D8 | Autonomía solo en simulador aislado | Cualquier control real | Vigente |
 | D9 | Solo Apache-2.0 / MIT / BSD | AGPL, GPL, licencias ambiguas | Vigente |
@@ -79,12 +79,18 @@ La puntuación es auxiliar: no decide nada por el piloto.
 
 ### D6 — Registro de sesión
 
-Cada sesión escribirá un archivo JSONL local con: inicio y fin, versión de app y hash
-de cada modelo, eventos de alerta (clase, confianza, caja, cuadro), errores y cambios de
+Cada sesión escribe un archivo JSONL local con: inicio y fin, versión de app y hash
+de cada modelo, eventos de alerta (clase, confianza, caja y cuadro), errores y cambios de
 estado de la conexión. Sin registro no hay medición; sin medición no hay mejora.
 
-El registro no se sube a ningún servidor. Se exporta manualmente cuando el operador
-quiera analizarlo.
+Implementado en 0.9.34: `SessionRecorder` (escritor Android a prueba de fallos),
+`SessionLog` (histéresis de 2 s, límite de 2.000 eventos, recuentos y resumen, con
+pruebas unitarias en Java puro) y `HazardEvent` (línea JSON estable y escapada). El
+registro no se sube a ningún servidor. Se exporta manualmente cuando el operador
+quiera analizarlo, y un fallo de escritura desactiva el registro sin tocar la vista.
+
+Estado honesto: el escritor aún no se ha ejecutado en el Honor; solo se ha verificado
+en compilación y con pruebas de las reglas puras. Falta confirmarlo en B0.
 
 ### D7 — Firma estable
 
@@ -156,7 +162,7 @@ Fusion temporal y puntuacion de riesgo (Java puro, testeado)
 |---|---|
 | H0. Base congelada | APK 0.9.33 instalada y registro de pruebas físicas en tierra |
 | H1. Firma estable | Dos APK consecutivas con la misma firma; actualización sin desinstalar |
-| H2. Registro de sesión | JSONL generado en una sesión real y exportable |
+| H2. Registro de sesión | JSONL generado en una sesión real y exportable (implementado; falta confirmarlo en el Honor) |
 | H3. Dataset árbol | Validador en verde, partición sin fuga, doble anotación revisada |
 | H4. Modelo árbol | Recall ≥0,80 y precisión ≥0,85 en prueba; FP ≤5 % en negativas |
 | H5. Integración árbol | Medido en Honor; sin regresión de latencia ni de estabilidad |

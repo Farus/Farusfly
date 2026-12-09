@@ -2,7 +2,8 @@
 
 ## Evidencia disponible en la rama candidata
 
-- La candidata 0.9.33 (versionCode 51) añade la estimación de vegetación y ramas sobre la vista en directo y conserva todo lo de 0.9.32 (audio ambiente, microSD, captura y seguimiento visual). La precisión real debe medirse en Honor 400 Pro y Mini 2.
+- La candidata 0.9.34 (versionCode 52) añade el registro de sesión local en JSONL y la firma estable opcional por secretos de CI, y conserva la estimación de vegetación y ramas de 0.9.33 y todo lo de 0.9.32 (audio ambiente, microSD, captura y seguimiento visual). La precisión real de la visión debe medirse en Honor 400 Pro y Mini 2.
+- El registro de sesión se escribe en `Android/data/cl.farus.farusfly/files/sessions/` y no requiere permisos. Sus reglas (histéresis de 2 s por clase y fuente, límite de 2.000 eventos y resumen) tienen pruebas unitarias con Java puro; el escritor Android no se ha ejecutado todavía en un teléfono. Un fallo de escritura desactiva el registro sin afectar la vista ni las alertas.
 - EfficientDet-Lite2 INT8 procesa cuadros de hasta 640 px. Persona, bicicleta y motocicleta reciben IDs asociados por posición, solapamiento y predicción breve; el usuario puede tocar una caja para marcarla. Los bordes conservan durante 3,5 s recordatorios de textura u objetos, pero no observan fuera de cámara. Distancia en metros sigue no validada.
 - La vegetación y las ramas no usan una clase COCO: las estima `VegetationEstimator` con color, textura y orientación de bordes, en cuadros reducidos a 176 px de ancho. Dibuja su propia caja (`POSIBLE VEGETACIÓN`, `POSIBLE RAMA`) y solo alerta. Dispone de 8 pruebas unitarias con cuadros sintéticos (cielo limpio, copa densa en el corredor, vegetación en una esquina, superficie verde lisa, pared gris, rama fina diagonal, tablero de alta frecuencia y entrada inválida). Es una heurística: su precisión real, sus falsos positivos y su comportamiento con follaje real no están medidos.
 - El simulador autónomo está aislado del SDK DJI. Una prueba unitaria ejecuta 1.200 pasos, exige movimiento, una maniobra de evitación o detención y ausencia de colisión virtual. Los obstáculos están programados y no prueban percepción real.
@@ -37,6 +38,13 @@ Sesión con Honor 400 Pro (Android 16), RC-N1 y DJI Mini 2, APK `FarusFly-0.9.32
 - Firma verificada con el esquema v2 de Android, certificado `804cf2b572461ddacc634efb5328b5c0ce9ad0b13689cf1245c3e42214f20b8a`. **La huella del certificado de firma cambia en cada compilación de CI**, porque el runner crea un `debug.keystore` nuevo. Por eso esta APK no se instala como actualización sobre la 0.9.32 ni sobre otra compilación anterior: hay que desinstalar FarusFly antes de instalarla, y eso borra los datos locales de la app. No es un fallo de la app.
 - Sigue siendo una APK de depuración de CI, no un release comercial firmado.
 
+## APK candidata 0.9.34 de CI
+
+- Incluye el registro de sesión local en JSONL (`SessionRecorder`, `SessionLog`, `HazardEvent`) y la firma estable opcional documentada en [docs/FIRMA_ESTABLE.md](docs/FIRMA_ESTABLE.md).
+- `app/build.gradle` usa un keystore fijo solo si existen `FARUSFLY_KEYSTORE_PATH`, `FARUSFLY_STORE_PASSWORD`, `FARUSFLY_KEY_ALIAS` y `FARUSFLY_KEY_PASSWORD`; si falta alguno, vuelve a la firma debug de siempre y CI no se rompe. Verificado localmente con un keystore de prueba: el certificado del APK coincidió con el keystore, y sin variables se usó el certificado debug. El keystore de prueba se borró.
+- Si los secretos de firma estable están configurados, la primera APK estable aún exige **un** desinstalado sobre una APK anterior de CI (la firma cambió). A partir de ahí se instala encima sin perder datos.
+- Las 49 pruebas unitarias pasan en local (11 clases). La firma de esta APK concreta, su tamaño y su hash se registran cuando el workflow de CI termine y se descargue el artefacto.
+
 ## Validación pendiente
 
 - Repetir la sesión de tierra registrando cifras: tiempo de descarga por archivo, desfase de audio al inicio y al final de clips de 1, 5 y 10 minutos, batería y temperatura del Honor tras 20–30 minutos de uso.
@@ -44,6 +52,8 @@ Sesión con Honor 400 Pro (Android 16), RC-N1 y DJI Mini 2, APK `FarusFly-0.9.32
 - Probar la app en vuelo real, siempre con control manual del piloto: vista en directo, grabación 4K/30 en la microSD, alertas de IA sobre terreno real y descarga del clip después de aterrizar. No hay vuelo autónomo ni evitación de obstáculos.
 - Medir la estimación de vegetación y ramas con imágenes reales del Mini 2: árboles a distintas distancias y horas del día, ramas finas contra cielo, follaje seco, sombras, paredes y toldos verdes. Registrar aciertos y falsos positivos antes de describirla como reconocimiento. Una caja ausente no despeja la ruta.
 - Seguir el protocolo medible de [docs/PRUEBAS_FISICAS.md](docs/PRUEBAS_FISICAS.md) y devolver la tabla rellenada, de modo que las sesiones queden con cifras y no como anécdota.
+- Confirmar en el Honor 400 Pro que el JSONL de sesión se crea, contiene la cabecera (versión, dispositivo, hash del modelo), registra eventos y termina con un resumen; extraerlo con `adb pull` y adjuntarlo a las pruebas. El escritor Android aún no se ha ejecutado en un teléfono.
+- Verificar la firma estable con dos compilaciones consecutivas que compartan el mismo certificado y comprobar que la segunda se instala sobre la primera sin desinstalar.
 
 ## Límites
 

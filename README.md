@@ -1,4 +1,4 @@
-# FarusFly AI 0.9.33 - Centro DJI + visión local
+# FarusFly AI 0.9.34 - Centro DJI + visión local
 
 Aplicación Android para DJI Mini 2 basada en DJI Mobile SDK V4.18. El Centro de Vuelo reúne funciones accesibles del controlador, cámara y sensores DJI, junto con herramientas creativas y análisis visual experimental de FarusFly.
 
@@ -24,6 +24,7 @@ El piloto sigue siendo responsable de revisar punto de origen, altura RTH, obst�
 - La vista DJI conserva toda la imagen; el botón pequeño 9:16 muestra u oculta las dos líneas guía del recorte vertical.
 - IA local con EfficientDet-Lite2 INT8 y categorías COCO, empaquetado para funcionar sin Internet. Analiza cuadros de hasta 640 px, dibuja cajas con confianza y permite tocar una persona, bicicleta o motocicleta para mantener un ID visual con predicción corta ante oclusiones. Los bordes muestran recordatorios recientes de textura u objetos laterales. Muestra tamaño aparente, no metros, y no controla el vuelo. La precisión y latencia siguen pendientes de prueba en Honor/Mini 2.
 - Estimación de vegetación y ramas sobre la misma vista: analiza color, textura y orientación de bordes, dibuja su propia caja (`POSIBLE VEGETACIÓN`, `POSIBLE RAMA`) y avisa en la barra de estado. Es una heurística, no un modelo entrenado: puede fallar con paredes verdes, toldos, sombras o ramas muy finas. No mide distancias, no frena y no pilota. La precisión real de esta estimación no está medida.
+- Registro de sesión local: guarda un JSONL en `Android/data/cl.farus.farusfly/files/sessions/` con versión, hash del modelo, eventos de alerta (clase, confianza, caja y tiempo) y un resumen. Sirve para medir las pruebas físicas con datos. No se sube a ningún servidor, no pide permisos de almacenamiento y un fallo de escritura no interrumpe la vista ni las alertas.
 - Se quitó la grabación de la vista del teléfono. La grabación nativa DJI sigue disponible en 4K/30 y guarda el original en la microSD.
 - Audio ambiente opcional desde el micrófono del teléfono. La sincronización estima los inicios a partir de la petición/confirmación DJI, ajusta la deriva de reloj usando la duración de las pistas y permite un ajuste manual persistente: mantén pulsado MIC para calibrarlo. Esto corrige desfases constantes, pero la precisión final necesita probarse con clips reales del RC-N1/Mini 2/Honor. El original DJI queda intacto.
 - Studio con simulador local, autonomía virtual aislada, obstáculos programados (árbol, ramas y muralla), perfiles para bici/moto, Reverse Reveal AI y ejemplos de QuickShots. Las etiquetas del simulador no provienen de la cámara.
@@ -38,7 +39,7 @@ La imagen en vivo nunca se recorta: las guías 9:16 se pueden mostrar u ocultar 
 
 ## Compilación y estado
 
-Versión candidata 0.9.33 (versionCode 51). Las pruebas unitarias incluyen asociación temporal, memoria lateral, la estimación de vegetación y ramas sobre cuadros sintéticos y 1.200 pasos del simulador autónomo aislado sin colisión virtual. GitHub Actions debe ejecutar pruebas y compilar el APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI y simulación no demuestran que la conexión, cámara, seguimiento visual ni acceso microSD funcionen en Honor 400 Pro/Mini 2: aún requieren prueba física.
+Versión candidata 0.9.34 (versionCode 52). Las pruebas unitarias incluyen asociación temporal, memoria lateral, la estimación de vegetación y ramas sobre cuadros sintéticos, el registro de sesión (supresión temporal, límite y resumen) y 1.200 pasos del simulador autónomo aislado sin colisión virtual. GitHub Actions debe ejecutar pruebas y compilar el APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI y simulación no demuestran que la conexión, cámara, seguimiento visual ni acceso microSD funcionen en Honor 400 Pro/Mini 2: aún requieren prueba física.
 
 La clave DJI se configura en CI como secreto `DJI_APP_KEY`; no la añadas al código ni a commits.
 
@@ -53,8 +54,10 @@ Consulta [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md) para
 - Protocolo de pruebas físicas: [docs/PRUEBAS_FISICAS.md](docs/PRUEBAS_FISICAS.md)
 - Firma estable para pruebas: [docs/FIRMA_ESTABLE.md](docs/FIRMA_ESTABLE.md)
 
-## Novedades 0.9.33
+## Novedades 0.9.34
 
-Se añade una estimación de vegetación y ramas sobre la imagen en directo. Trabaja con color, textura y orientación de bordes, dibuja su propia caja y avisa en la barra de estado. No es un modelo entrenado ni una clase COCO: no mide distancias, no frena, no pilota y una ausencia de aviso no significa que el camino esté libre. Su precisión y sus falsos positivos aún deben medirse con imágenes reales del Mini 2.
+Se añade un registro de sesión local en formato JSONL para que cada prueba física deje evidencia medible: versión de la app, hash del modelo, dispositivo, eventos de alerta con tiempo relativo, confianza y caja, eventos suprimidos por histéresis y un resumen al cerrar. El registro es opcional en la práctica (si falla, la vista y las alertas siguen igual), se guarda en almacenamiento propio de la app y no se envía a ningún servidor.
 
-En 0.9.32 se añadió selección táctil y seguimiento visual por ID para persona, bicicleta y motocicleta, predicción breve para recuperar oclusiones y recordatorios laterales recientes. Studio incorpora un controlador autónomo exclusivamente virtual que sigue un objetivo y evita o se detiene ante obstáculos programados. Ninguno de estos módulos envía movimiento al Mini 2. La distancia métrica, el rendimiento y la precisión de la IA siguen sin estar resueltos y requieren pruebas físicas.
+También se incorpora la posibilidad de firmar las APK con un keystore estable mediante secretos de CI, de modo que una compilación se instale sobre la anterior sin desinstalar. Sin esos secretos, la firma vuelve a la debug de siempre y CI no se rompe.
+
+En 0.9.33 se añadió la estimación de vegetación y ramas. En 0.9.32, selección táctil y seguimiento visual por ID para persona, bicicleta y motocicleta, junto con un controlador autónomo exclusivamente virtual. Ninguno de estos módulos envía movimiento al Mini 2. La distancia métrica, el rendimiento y la precisión de la IA siguen sin estar resueltos y requieren pruebas físicas.

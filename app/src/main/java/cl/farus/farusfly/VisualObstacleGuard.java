@@ -32,9 +32,10 @@ public final class VisualObstacleGuard {
     private static final long FRAME_INTERVAL_MS = 300;
     private static final long ERROR_RETRY_MS = 1200;
     private static final int MAX_FRAME_DIMENSION = 640;
-    private static final String MODEL_ASSET = "efficientdet_lite2_int8.tflite";
+    static final String MODEL_ASSET = "efficientdet_lite2_int8.tflite";
     private static final long SIDE_MEMORY_MS = 3500L;
     private static final int VEGETATION_SAMPLE_WIDTH = 176;
+    private static final RectF CENTRAL_ZONE = new RectF(0.25f, 0.25f, 0.75f, 0.75f);
 
     private final TextureView preview;
     private final ObstacleOverlayView overlay;
@@ -54,6 +55,7 @@ public final class VisualObstacleGuard {
     private int framesAnalyzed;
     private int uniformSurfaceFrames;
     private int vegetationAlertFrames;
+    private volatile HazardSink hazardSink;
     private final VisualTargetTracker targetTracker = new VisualTargetTracker();
     private final VisualSideMemory sideMemory = new VisualSideMemory(SIDE_MEMORY_MS);
     private int selectedTrackId = -1;
@@ -77,6 +79,11 @@ public final class VisualObstacleGuard {
         this.hasRecentFrame = hasRecentFrame;
         this.status = status;
         overlay.setTargetSelectionListener(this::selectTarget);
+    }
+
+    /** Optional evidence sink. Recording failures never affect the visual alerts. */
+    public void setHazardSink(HazardSink sink) {
+        this.hazardSink = sink;
     }
 
     public void start() {
@@ -321,6 +328,8 @@ public final class VisualObstacleGuard {
         boolean alert = overlay.setDetections(overlayDetections, true)
                 || largeObjectAlert || uniformSurfaceAlert || vegetationAlert
                 || selectedTemporarilyLost || selectionExpired;
+        emitHazards(normalizedBoxes, labels, confidences, largeObjectAlert, largestObjectLabel,
+                largestObjectCoverage, uniformSurfaceAlert, vegetation);
         framesAnalyzed++;
         String summary;
         boolean vegetationSummaryUsed = false;
@@ -365,6 +374,49 @@ public final class VisualObstacleGuard {
                     + "; puede ser textura u objeto y no cubre lo que está fuera de cámara.";
         }
         status.onStatus(summary, alert);
+    }
+
+    /**
+     * Turns the current advisory state into structured evidence. It never throws and
+     * never influences the alert: if the sink fails, the preview continues normally.
+     */
+    private void emitHazards(List<RectF> boxes, List<String> labels, List<Float> confidences,
+                             boolean largeObjectAlert, String largeObjectLabel,
+                             float largestObjectCoverage, boolean uniformSurfaceAlert,
+                             VegetationEstimator.Result vegetation) {
+        HazardSink sink = hazardSink;
+        if (sink == null) return;
+        try {
+            long now = System.currentTimeMillis();
+            List<HazardEvent> events = new ArrayList<>();
+            for (int index = 0; index < boxes.size(); index++) {
+                RectF box = boxes.get(index);
+                if (!RectF.intersects(box, CENTRAL_ZONE)) continue;
+                events.add(new HazardEvent(now, HazardEvent.SOURCE_COCO, labels.get(index),
+                        confidences.get(index), box.left, box.top, box.right, box.bottom,
+                        "deteccion en zona central"));
+            }
+            if (uniformSurfaceAlert) {
+                events.add(new HazardEvent(now, HazardEvent.SOURCE_UNIFORM_SURFACE,
+                        "sin_textura", 1f, 0f, 0f, 1f, 1f, "imagen casi sin textura"));
+            }
+            if (largeObjectAlert) {
+                events.add(new HazardEvent(now, HazardEvent.SOURCE_LARGE_OBJECT,
+                        largeObjectLabel, largestObjectCoverage, 0f, 0f, 1f, 1f,
+                        "objeto grande en el encuadre"));
+            }
+            if (vegetation.hasRegion()) {
+                boolean branch = vegetation.tag != null && vegetation.tag.contains("RAMA");
+                float score = vegetation.level() == VegetationEstimator.LEVEL_ALERT ? 1f : 0.5f;
+                events.add(new HazardEvent(now,
+                        branch ? HazardEvent.SOURCE_BRANCH : HazardEvent.SOURCE_VEGETATION,
+                        vegetation.tag, score, vegetation.left, vegetation.top,
+                        vegetation.right, vegetation.bottom, vegetation.detail));
+            }
+            sink.onHazards(events);
+        } catch (RuntimeException ignored) {
+            // Evidence must never interfere with the live view or the alerts.
+        }
     }
 
     private void selectTarget(int trackId, String tag) {

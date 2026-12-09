@@ -19,7 +19,7 @@ Este protocolo complementa [VALIDACION.md](../VALIDACION.md).
 
 - Honor 400 Pro con Android 16 y batería > 80 %.
 - RC-N1, cable, DJI Mini 2 con batería cargada y microSD con clips de prueba.
-- APK `FarusFly-0.9.33-CI-debug.apk`.
+- APK de CI más reciente; a la fecha de este documento, la `0.9.34` con registro de sesión.
 - Cronómetro o el del teléfono.
 - Termómetro/app de temperatura y capturas de pantalla.
 - Opcional: PC con `adb` para capturar `logcat`.
@@ -27,14 +27,14 @@ Este protocolo complementa [VALIDACION.md](../VALIDACION.md).
 ## 3. Antes de empezar
 
 1. Si viene de una APK anterior de CI, **desinstalar** FarusFly (la firma cambió).
-2. Instalar la 0.9.33.
+2. Instalar la APK más reciente.
 3. Verificar versión:
 
 ```powershell
 adb shell dumpsys package cl.farus.farusfly | Select-String versionName
 ```
 
-Debe decir `0.9.33`.
+Debe coincidir con la versión de la APK instalada (`0.9.34` para la build actual).
 
 4. Anotar: fecha, hora, lugar, temperatura ambiente, luz (sol/nublado/sombra), versión
    de Android y modelo del teléfono.
@@ -166,6 +166,30 @@ Copiar y rellenar una fila por paso. Sin esta tabla, la sesión queda como anéc
 
 ## 6. Captura de datos
 
+### Registro de sesión JSONL (desde 0.9.34)
+
+La app escribe un archivo por sesión en el almacenamiento propio de la app. No pide
+permisos y no se sube a ningún servidor.
+
+```powershell
+# listar las sesiones guardadas
+adb shell ls -l /sdcard/Android/data/cl.farus.farusfly/files/sessions/
+# descargar todas
+adb pull /sdcard/Android/data/cl.farus.farusfly/files/sessions/ sesiones/
+```
+
+Cada archivo `session-AAAAMMDD-HHMMSS.jsonl` contiene:
+
+- una línea `start` con versión, dispositivo, SDK, nombre del modelo y su SHA-256;
+- una línea `hazard` por alerta registrada, con `t` (segundos desde el inicio),
+  `source`, `label`, `conf` y `box` normalizada 0..1;
+- una línea `summary` al cerrar con duración, número de eventos, suprimidos por
+  histéresis, saturación y recuentos por clase.
+
+Abre el `.jsonl` con un editor de texto o con `py -3 -m json.tool` línea a línea. Si el
+archivo no existe o está vacío, anota el bloque y el mensaje exacto: es un fallo real
+que hay que corregir.
+
 ### Con ADB (recomendado)
 
 ```powershell
@@ -180,14 +204,17 @@ adb shell dumpsys package cl.farus.farusfly > paquete.txt
 - Capturas de pantalla de cada mensaje de error.
 - Grabar la pantalla durante los bloques B5 y B6.
 - Anotar los tiempos con el cronómetro del teléfono.
+- El JSONL se puede sacar después conectando el teléfono por USB y copiando la carpeta
+  `Android/data/cl.farus.farusfly/files/sessions/` desde el explorador de archivos.
 
 ## 7. Qué enviar al terminar
 
 1. La tabla del punto 5 rellenada.
 2. `logcat-sesion.txt` y `paquete.txt` si hubo ADB.
-3. 5–10 capturas o clips de los bloques B5 y B6.
-4. Los archivos de la microSD descargados (nombre y tamaño).
-5. Cualquier mensaje de error **literal**, sin resumir.
+3. Los archivos `.jsonl` de las sesiones.
+4. 5–10 capturas o clips de los bloques B5 y B6.
+5. Los archivos de la microSD descargados (nombre y tamaño).
+6. Cualquier mensaje de error **literal**, sin resumir.
 
 ## 8. Límites de este protocolo
 
