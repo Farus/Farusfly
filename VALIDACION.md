@@ -57,6 +57,7 @@ Sesión con Honor 400 Pro (Android 16), RC-N1 y DJI Mini 2, APK `FarusFly-0.9.32
 - El metadato `com.dji.sdk.API_KEY` del APK tiene 24 caracteres, no es el marcador de relleno y su huella SHA-256 coincide con la clave real registrada en el portal DJI.
 - Firma verificada con el esquema v2 de Android, certificado `e78d1efadf7ec6d5a37be8f33c4c0b80f29c9edde5828a4059d0a140d92d05dd`. Sigue siendo el `debug.keystore` efímero del runner.
 - Es la APK recomendada para el protocolo B0–B9: es la primera que deja evidencia estructurada de la sesión.
+- El workflow ahora verifica el APK antes de publicarlo: falla si falta, si `versionName` no coincide con `app/build.gradle`, si la firma no verifica o si la clave DJI es el marcador de relleno. Publica versión, tamaño, SHA-256 y certificado en el resumen del job. Verificado en el run `48203271719` (commit `4fd055e`, `success`).
 
 ## Validación pendiente
 
