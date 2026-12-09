@@ -46,6 +46,13 @@ La clave DJI se configura en CI como secreto `DJI_APP_KEY`; no la añadas al có
 
 Consulta [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md) para la matriz funcional, investigación de modelos, licencias, pruebas y criterios comerciales.
 
+- Decisiones de visión y robustez: [docs/vision/DECISIONES_TECNICAS.md](docs/vision/DECISIONES_TECNICAS.md)
+- Plan de entrenamiento: [docs/vision/PLAN_ENTRENAMIENTO.md](docs/vision/PLAN_ENTRENAMIENTO.md)
+- Especificación del dataset: [docs/vision/DATASET_ARBOLES_RAMAS.md](docs/vision/DATASET_ARBOLES_RAMAS.md)
+- Etiquetado en CVAT: [docs/vision/GUIA_ETIQUETADO_CVAT.md](docs/vision/GUIA_ETIQUETADO_CVAT.md)
+- Protocolo de pruebas físicas: [docs/PRUEBAS_FISICAS.md](docs/PRUEBAS_FISICAS.md)
+- Firma estable para pruebas: [docs/FIRMA_ESTABLE.md](docs/FIRMA_ESTABLE.md)
+
 ## Novedades 0.9.33
 
 Se añade una estimación de vegetación y ramas sobre la imagen en directo. Trabaja con color, textura y orientación de bordes, dibuja su propia caja y avisa en la barra de estado. No es un modelo entrenado ni una clase COCO: no mide distancias, no frena, no pilota y una ausencia de aviso no significa que el camino esté libre. Su precisión y sus falsos positivos aún deben medirse con imágenes reales del Mini 2.

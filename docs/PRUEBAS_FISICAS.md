@@ -1,0 +1,197 @@
+# Protocolo de pruebas físicas
+
+Objetivo: convertir las pruebas en **datos medibles** para cerrar la aplicación, no en
+impresiones. Cada bloque tiene pasos, qué registrar y un criterio de aceptación.
+
+Este protocolo complementa [VALIDACION.md](../VALIDACION.md).
+
+## 1. Seguridad (obligatorio)
+
+- **Hélices retiradas y motores apagados** en todos los bloques de tierra (B0–B9).
+- No despegar en B0–B9. Si el dron se enciende para la microSD, queda en el suelo y
+  sin hélices.
+- El bloque de vuelo (B10) es opcional, con **piloto manual**, hélices puestas, zona
+  despejada, normativa local y sin usar la IA para decidir la ruta.
+- Nunca apuntar el dron encendido a personas.
+- Si algo huele a quemado, se calienta o aparece un aviso de batería, apagar y anotar.
+
+## 2. Material
+
+- Honor 400 Pro con Android 16 y batería > 80 %.
+- RC-N1, cable, DJI Mini 2 con batería cargada y microSD con clips de prueba.
+- APK `FarusFly-0.9.33-CI-debug.apk`.
+- Cronómetro o el del teléfono.
+- Termómetro/app de temperatura y capturas de pantalla.
+- Opcional: PC con `adb` para capturar `logcat`.
+
+## 3. Antes de empezar
+
+1. Si viene de una APK anterior de CI, **desinstalar** FarusFly (la firma cambió).
+2. Instalar la 0.9.33.
+3. Verificar versión:
+
+```powershell
+adb shell dumpsys package cl.farus.farusfly | Select-String versionName
+```
+
+Debe decir `0.9.33`.
+
+4. Anotar: fecha, hora, lugar, temperatura ambiente, luz (sol/nublado/sombra), versión
+   de Android y modelo del teléfono.
+
+## 4. Bloques
+
+### B0 — Arranque y registro
+
+**Pasos:** abrir FarusFly, conectar RC-N1 y esperar el registro DJI.
+
+**Registrar:** tiempo hasta vista en directo (s), mensajes de error literales, si el
+registro se repite al reconectar.
+
+**Aceptación:** vista en directo sin `INVALID_APP_KEY`; reconexión sin reiniciar la app.
+
+### B1 — Vista y estabilidad de imagen
+
+**Pasos:** 3 minutos con la cámara en el suelo apuntando a una escena con movimiento
+(personas o tráfico a distancia segura).
+
+**Registrar:** FPS percibido (fluido/cortado), congelaciones, tiempo hasta recuperar
+tras tapar la cámara.
+
+**Aceptación:** sin congelación permanente; recuperación < 3 s.
+
+### B2 — Cámara y captura
+
+**Pasos:** foto, vídeo 4K/30 y fotograma de vídeo.
+
+**Registrar:** tiempo de guardado, si aparece en Galería, resolución real del archivo.
+
+**Aceptación:** los tres modos guardan un archivo legible.
+
+### B3 — microSD
+
+**Pasos:** abrir VIDEOS microSD, listar, ver miniaturas, descargar un clip de ~1 min.
+
+**Registrar:** tiempo de listado (s), nº de miniaturas reales, tiempo de descarga (s),
+tamaño (MB), si el original permanece intacto.
+
+**Aceptación:** descarga completa y reproducible; lista utilizable aunque falten
+miniaturas.
+
+### B4 — Audio y sincronización
+
+**Pasos:** grabar 1 clip de 1 min y otro de 5 min con audio ambiente; sincronizar.
+
+**Registrar:** desfase al inicio y al final (en cuadros o ms), duración del proceso (s).
+
+**Aceptación:** desfase estable y < 1 cuadro al inicio; sin deriva creciente.
+
+### B5 — IA de objetos (COCO)
+
+**Pasos:** 20 escenas cortas con persona, bicicleta, motocicleta y auto, a distancias
+seguras. Anotar aciertos, falsos positivos y falsos negativos.
+
+**Registrar:** tabla de 20 filas (clase, ¿detectado?, distancia aproximada, luz,
+confianza mostrada).
+
+**Aceptación:** ≥ 16/20 detecciones correctas de la clase principal; sin alarmas
+continuas en escena vacía.
+
+### B6 — Vegetación y ramas (heurística)
+
+**Pasos:** 10 escenas con árbol a 5, 15 y 30 m; 5 escenas de ramas contra cielo; 5
+negativas (pared verde, toldo, sombra, poste, cielo limpio).
+
+**Registrar:** por escena: ¿caja?, etiqueta mostrada, ¿acierto?, comentario.
+
+**Aceptación provisional:** identificar árboles a ≤15 m en ≥ 7/10; no alertar en ≥ 4/5
+negativas. Es una heurística: este bloque mide su línea base, no la valida como
+reconocimiento.
+
+### B7 — Centro de vuelo en tierra
+
+**Pasos:** consultar estado, fijar límites, intentar calibrar con motores apagados y con
+motores encendidos (sin hélices), actualizar Home.
+
+**Registrar:** qué se bloquea y con qué mensaje; valores aplicados.
+
+**Aceptación:** las calibraciones se bloquean con motores encendidos; los límites se
+aplican y persisten.
+
+### B8 — Consumo y temperatura
+
+**Pasos:** 30 minutos de uso continuo con vista en directo e IA activa.
+
+**Registrar:** batería inicial/final (%), temperatura del teléfono al inicio, a los 15 y
+a los 30 min, avisos térmicos.
+
+**Aceptación:** sin cierre por temperatura; consumo anotado.
+
+### B9 — Reinicio y reconexión
+
+**Pasos:** cerrar la app, desconectar el cable, reconectar y reabrir.
+
+**Registrar:** si recupera la vista sin reiniciar el dron; mensajes.
+
+**Aceptación:** recuperación en < 10 s sin reiniciar la app.
+
+### B10 — Vuelo real (opcional, piloto manual)
+
+**Pasos:** vuelo corto en zona despejada, sin confiar en la IA para la ruta.
+
+**Registrar:** estabilidad de la vista, latencia percibida, cortes, comportamiento de
+las alertas, aterrizaje.
+
+**Aceptación:** sin pérdida de vista ni bloqueo; el piloto mantiene el control en todo
+momento.
+
+## 5. Tabla de registro
+
+Copiar y rellenar una fila por paso. Sin esta tabla, la sesión queda como anécdota.
+
+| Bloque | Paso | Resultado (OK/FALLO/PARCIAL) | Tiempo (s) | Medición | Observaciones |
+|---|---|---|---|---|---|
+| B0 | Registro |  |  |  |  |
+| B1 | Vista 3 min |  |  |  |  |
+| B2 | Foto |  |  |  |  |
+| B2 | Vídeo 4K/30 |  |  |  |  |
+| B3 | Listado microSD |  |  |  |  |
+| B3 | Descarga 1 min |  |  |  |  |
+| B4 | Sincronía 5 min |  |  |  |  |
+| B5 | 20 escenas IA |  |  |  |  |
+| B6 | 20 escenas vegetación |  |  |  |  |
+| B7 | Calibración bloqueada |  |  |  |  |
+| B8 | 30 min consumo |  |  |  |  |
+| B9 | Reconexión |  |  |  |  |
+
+## 6. Captura de datos
+
+### Con ADB (recomendado)
+
+```powershell
+adb logcat -c
+# ... realizar la sesión ...
+adb logcat -d > logcat-sesion.txt
+adb shell dumpsys package cl.farus.farusfly > paquete.txt
+```
+
+### Sin ADB
+
+- Capturas de pantalla de cada mensaje de error.
+- Grabar la pantalla durante los bloques B5 y B6.
+- Anotar los tiempos con el cronómetro del teléfono.
+
+## 7. Qué enviar al terminar
+
+1. La tabla del punto 5 rellenada.
+2. `logcat-sesion.txt` y `paquete.txt` si hubo ADB.
+3. 5–10 capturas o clips de los bloques B5 y B6.
+4. Los archivos de la microSD descargados (nombre y tamaño).
+5. Cualquier mensaje de error **literal**, sin resumir.
+
+## 8. Límites de este protocolo
+
+- No convierte la heurística de vegetación en reconocimiento entrenado.
+- No mide distancias en metros.
+- Los resultados son de este teléfono, esta versión y este dron; no se extrapolan.
+- Una sesión correcta no demuestra seguridad de vuelo ni evita obstáculos.

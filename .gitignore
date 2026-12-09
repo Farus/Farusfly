@@ -19,6 +19,11 @@ models/
 *.ckpt
 *.safetensors
 
+# --- Firmas locales (nunca versionar) ---
+keystore/
+*.jks
+*.keystore
+
 # --- Python ---
 __pycache__/
 *.py[cod]

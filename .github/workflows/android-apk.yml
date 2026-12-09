@@ -26,6 +26,17 @@ jobs:
         env:
           DJI_APP_KEY: ${{ secrets.DJI_APP_KEY }}
         run: test -n "$DJI_APP_KEY" || { echo "Falta configurar el secreto DJI_APP_KEY en GitHub Actions"; exit 1; }
+      - name: Preparar firma estable
+        env:
+          FARUSFLY_KEYSTORE_BASE64: ${{ secrets.FARUSFLY_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$FARUSFLY_KEYSTORE_BASE64" ]; then
+            mkdir -p keystore
+            printf '%s' "$FARUSFLY_KEYSTORE_BASE64" | base64 -d > keystore/farusfly-release.jks
+            echo "Keystore estable preparado."
+          else
+            echo "Sin FARUSFLY_KEYSTORE_BASE64: se usará la firma debug efímera."
+          fi
       - name: Pruebas unitarias
         env:
           DJI_APP_KEY: ${{ secrets.DJI_APP_KEY }}
@@ -33,6 +44,10 @@ jobs:
       - name: Compilar APK
         env:
           DJI_APP_KEY: ${{ secrets.DJI_APP_KEY }}
+          FARUSFLY_KEYSTORE_PATH: keystore/farusfly-release.jks
+          FARUSFLY_STORE_PASSWORD: ${{ secrets.FARUSFLY_STORE_PASSWORD }}
+          FARUSFLY_KEY_ALIAS: ${{ secrets.FARUSFLY_KEY_ALIAS }}
+          FARUSFLY_KEY_PASSWORD: ${{ secrets.FARUSFLY_KEY_PASSWORD }}
         run: gradle :app:assembleDebug --stacktrace -PDJI_APP_KEY="$DJI_APP_KEY"
       - name: Publicar APK
         uses: actions/upload-artifact@v4

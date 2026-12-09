@@ -1,4 +1,18 @@
 plugins { id 'com.android.application' }
+
+// Firma estable opcional. Si no hay keystore configurado, se mantiene la firma debug
+// de siempre y la compilación no cambia. Permite instalar una APK sobre la anterior
+// sin desinstalar, algo necesario para las sesiones de prueba física.
+def farusKeystorePath = System.getenv('FARUSFLY_KEYSTORE_PATH') ?: 'keystore/farusfly-release.jks'
+def farusKeystoreFile = rootProject.file(farusKeystorePath)
+def farusStorePassword = System.getenv('FARUSFLY_STORE_PASSWORD')
+def farusKeyAlias = System.getenv('FARUSFLY_KEY_ALIAS')
+def farusKeyPassword = System.getenv('FARUSFLY_KEY_PASSWORD')
+def farusStableSigning = farusKeystoreFile.isFile()
+        && farusStorePassword
+        && farusKeyAlias
+        && farusKeyPassword
+
 android {
     namespace 'cl.farus.farusfly'
     compileSdk 36
@@ -41,6 +55,23 @@ android {
         }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    signingConfigs {
+        if (farusStableSigning) {
+            stable {
+                storeFile farusKeystoreFile
+                storePassword farusStorePassword
+                keyAlias farusKeyAlias
+                keyPassword farusKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (farusStableSigning) {
+                signingConfig signingConfigs.stable
+            }
+        }
+    }
 }
 configurations.configureEach {
     resolutionStrategy.eachDependency { details ->

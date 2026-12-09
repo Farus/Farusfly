@@ -43,6 +43,7 @@ Sesión con Honor 400 Pro (Android 16), RC-N1 y DJI Mini 2, APK `FarusFly-0.9.32
 - Medir latencia p50/p95, FPS y precisión/recall de personas, bicicletas y vehículos con videos etiquetados y referencias de distancia. Las cajas no miden metros ni despejan una ruta. EfficientDet-Lite2 no tiene etiquetas árbol/ramas.
 - Probar la app en vuelo real, siempre con control manual del piloto: vista en directo, grabación 4K/30 en la microSD, alertas de IA sobre terreno real y descarga del clip después de aterrizar. No hay vuelo autónomo ni evitación de obstáculos.
 - Medir la estimación de vegetación y ramas con imágenes reales del Mini 2: árboles a distintas distancias y horas del día, ramas finas contra cielo, follaje seco, sombras, paredes y toldos verdes. Registrar aciertos y falsos positivos antes de describirla como reconocimiento. Una caja ausente no despeja la ruta.
+- Seguir el protocolo medible de [docs/PRUEBAS_FISICAS.md](docs/PRUEBAS_FISICAS.md) y devolver la tabla rellenada, de modo que las sesiones queden con cifras y no como anécdota.
 
 ## Límites
 
