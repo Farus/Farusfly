@@ -49,6 +49,48 @@ jobs:
           FARUSFLY_KEY_ALIAS: ${{ secrets.FARUSFLY_KEY_ALIAS }}
           FARUSFLY_KEY_PASSWORD: ${{ secrets.FARUSFLY_KEY_PASSWORD }}
         run: gradle :app:assembleDebug --stacktrace -PDJI_APP_KEY="$DJI_APP_KEY"
+      - name: Verificar APK
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -f "$APK" || { echo "No se generó el APK"; exit 1; }
+          BT="${ANDROID_HOME}/build-tools/36.0.0"
+          GRADLE_VERSION=$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" app/build.gradle | head -n 1)
+          BADGING=$("$BT/aapt" dump badging "$APK")
+          echo "$BADGING" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:" || true
+          if ! echo "$BADGING" | grep -q "versionName='${GRADLE_VERSION}'"; then
+            echo "La versión del APK no coincide con app/build.gradle (${GRADLE_VERSION})"
+            exit 1
+          fi
+          SIGN=$("$BT/apksigner" verify -v --print-certs "$APK" 2>&1 || true)
+          echo "$SIGN" | head -n 5
+          if ! echo "$SIGN" | grep -q "^Verifies"; then
+            echo "El APK no pasa la verificación de firma"
+            exit 1
+          fi
+          KEY_VALUE=$("$BT/aapt" dump xmltree "$APK" AndroidManifest.xml \
+            | grep -A1 'com.dji.sdk.API_KEY' \
+            | sed -n 's/.*android:value[^"]*"\([^"]*\)".*/\1/p' | head -n 1)
+          if [ "${#KEY_VALUE}" -ne 24 ] || [ "$KEY_VALUE" = "REPLACE_WITH_DJI_APP_KEY" ]; then
+            echo "La clave DJI del APK no es válida (longitud ${#KEY_VALUE})"
+            exit 1
+          fi
+          SIZE=$(stat -c%s "$APK")
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          CERT=$(echo "$SIGN" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)
+          VERSION_CODE=$(echo "$BADGING" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+          {
+            echo "### APK verificado"
+            echo ""
+            echo "| Dato | Valor |"
+            echo "|---|---|"
+            echo "| Versión | \`${GRADLE_VERSION}\` (versionCode ${VERSION_CODE}) |"
+            echo "| Tamaño | ${SIZE} bytes |"
+            echo "| SHA-256 | \`${SHA}\` |"
+            echo "| Certificado | \`${CERT}\` |"
+            echo "| Clave DJI | 24 caracteres, no es el marcador de relleno |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "APK: ${SIZE} bytes, SHA-256 ${SHA}, versión ${GRADLE_VERSION}"
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
