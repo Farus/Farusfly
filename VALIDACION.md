@@ -2,7 +2,7 @@
 
 ## Evidencia disponible en la rama candidata
 
-- La candidata 0.9.34 (versionCode 52) añade el registro de sesión local en JSONL y la firma estable opcional por secretos de CI, y conserva la estimación de vegetación y ramas de 0.9.33 y todo lo de 0.9.32 (audio ambiente, microSD, captura y seguimiento visual). La precisión real de la visión debe medirse en Honor 400 Pro y Mini 2.
+- La candidata 0.9.35 (versionCode 53) añade líneas `event` al registro de sesión (conexión, desconexión, IA iniciada o detenida) y conserva todo lo de 0.9.34: registro JSONL local, firma estable opcional por secretos, estimación de vegetación y ramas y lo de 0.9.32 (audio ambiente, microSD, captura y seguimiento visual). La precisión real de la visión debe medirse en Honor 400 Pro y Mini 2.
 - El registro de sesión se escribe en `Android/data/cl.farus.farusfly/files/sessions/` y no requiere permisos. Sus reglas (histéresis de 2 s por clase y fuente, límite de 2.000 eventos y resumen) tienen pruebas unitarias con Java puro; el escritor Android no se ha ejecutado todavía en un teléfono. Un fallo de escritura desactiva el registro sin afectar la vista ni las alertas.
 - EfficientDet-Lite2 INT8 procesa cuadros de hasta 640 px. Persona, bicicleta y motocicleta reciben IDs asociados por posición, solapamiento y predicción breve; el usuario puede tocar una caja para marcarla. Los bordes conservan durante 3,5 s recordatorios de textura u objetos, pero no observan fuera de cámara. Distancia en metros sigue no validada.
 - La vegetación y las ramas no usan una clase COCO: las estima `VegetationEstimator` con color, textura y orientación de bordes, en cuadros reducidos a 176 px de ancho. Dibuja su propia caja (`POSIBLE VEGETACIÓN`, `POSIBLE RAMA`) y solo alerta. Dispone de 8 pruebas unitarias con cuadros sintéticos (cielo limpio, copa densa en el corredor, vegetación en una esquina, superficie verde lisa, pared gris, rama fina diagonal, tablero de alta frecuencia y entrada inválida). Es una heurística: su precisión real, sus falsos positivos y su comportamiento con follaje real no están medidos.
@@ -43,7 +43,11 @@ Sesión con Honor 400 Pro (Android 16), RC-N1 y DJI Mini 2, APK `FarusFly-0.9.32
 - Incluye el registro de sesión local en JSONL (`SessionRecorder`, `SessionLog`, `HazardEvent`) y la firma estable opcional documentada en [docs/FIRMA_ESTABLE.md](docs/FIRMA_ESTABLE.md).
 - `app/build.gradle` usa un keystore fijo solo si existen `FARUSFLY_KEYSTORE_PATH`, `FARUSFLY_STORE_PASSWORD`, `FARUSFLY_KEY_ALIAS` y `FARUSFLY_KEY_PASSWORD`; si falta alguno, vuelve a la firma debug de siempre y CI no se rompe. Verificado localmente con un keystore de prueba: el certificado del APK coincidió con el keystore, y sin variables se usó el certificado debug. El keystore de prueba se borró.
 - Si los secretos de firma estable están configurados, la primera APK estable aún exige **un** desinstalado sobre una APK anterior de CI (la firma cambió). A partir de ahí se instala encima sin perder datos.
-- Las 49 pruebas unitarias pasan en local (11 clases). La firma de esta APK concreta, su tamaño y su hash se registran cuando el workflow de CI termine y se descargue el artefacto.
+- Las 49 pruebas unitarias pasan en local (11 clases).
+- Artefacto del workflow del commit `c36ec86` (run `48201690494`, conclusión `success`), descargado como `FarusFly-0.9.34-CI-debug.apk` en `C:\Users\Farus\Downloads`.
+- APK `app-debug.apk`: 136.652.035 bytes, SHA-256 `7ad2672ec993962916cf209a1f94e0285a75bb99f54ea801ac86d351d0641e48`, `versionCode 52`, `versionName 0.9.34`, `minSdk 26`, `targetSdk 36`.
+- El metadato `com.dji.sdk.API_KEY` del APK tiene 24 caracteres, no es el marcador de relleno y su huella SHA-256 coincide con la clave real registrada en el portal DJI.
+- Firma verificada con el esquema v2 de Android, certificado `f43768af6531ea95560ca4f1933e6d1371f27199763afff2714beb9a0927e449`. Como no hay secretos de firma estable configurados, esta compilación usa el `debug.keystore` efímero del runner: cambia en cada ejecución y obliga a desinstalar antes de instalar otra APK de CI.
 
 ## Validación pendiente
 

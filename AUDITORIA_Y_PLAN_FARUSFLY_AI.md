@@ -12,7 +12,7 @@ Este documento es la referencia vigente de alcance, estado comprobado, selecció
 - `main` continúa en la versión 0.8.8. No hay una publicación marcada como estable mediante tag o GitHub Release.
 - La rama de trabajo anterior llegó a 0.9.6 y produjo un APK de depuración en GitHub Actions. Esa compilación confirma empaquetado, no funcionamiento con el control ni el dron.
 - Se conservaron una rama de respaldo `codex/farusfly-ai-backup-v0.9.6-20261202` y una rama separada `codex/farusfly-ai-20261202` para esta auditoría.
-- La candidata local actual es 0.9.34, `versionCode 52`. Añade el registro de sesión local en JSONL, la firma estable opcional por secretos y la estimación de vegetación y ramas sobre la vista en directo, además del seguimiento visual y la autonomía exclusivamente simulada de 0.9.32. La validación física de la estimación con follaje real sigue pendiente.
+- La candidata local actual es 0.9.35, `versionCode 53`. Añade líneas `event` al registro de sesión y conserva todo lo de 0.9.34: registro JSONL local, firma estable opcional por secretos, estimación de vegetación y ramas, seguimiento visual y autonomía exclusivamente simulada. La validación física de la estimación con follaje real sigue pendiente.
 - La clave DJI se inyecta como secreto de CI y no se escribe en este documento ni en el código fuente.
 
 ## Funciones y estado comprobable

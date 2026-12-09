@@ -231,6 +231,10 @@ public final class DjiFlyActivity extends Activity {
         sessionRecorder = SessionRecorder.start(getApplicationContext(),
                 BuildConfig.VERSION_NAME, VisualObstacleGuard.MODEL_ASSET);
         visualGuard.setHazardSink(sessionRecorder);
+        if (sessionRecorder != null) {
+            sessionRecorder.note("sesion_iniciada",
+                    "version " + BuildConfig.VERSION_NAME + "; modelo " + VisualObstacleGuard.MODEL_ASSET);
+        }
 
         djiConnection = new DjiConnection(this,
                 message -> runOnUiThread(() -> { if (!isDestroyed()) updateLink(message); }),
@@ -253,6 +257,10 @@ public final class DjiFlyActivity extends Activity {
                     }
                     diagnostics.record(connected ? "Mini 2 conectado; cámara iniciada"
                             : "desconexión del Mini 2");
+                    if (sessionRecorder != null) {
+                        sessionRecorder.note(connected ? "mini2_conectado" : "mini2_desconectado",
+                                connected ? "vista en vivo iniciada" : "sin conexion");
+                    }
                 }), diagnostics::record);
 
         connectButton.setOnClickListener(view -> connectDji());
@@ -642,10 +650,12 @@ public final class DjiFlyActivity extends Activity {
             aiActive = true;
             obstacleOverlay.setVisibility(View.VISIBLE);
             visualGuard.start();
+            if (sessionRecorder != null) sessionRecorder.note("ia_iniciada", "vision local activada");
             setPill(aiButton, "IA · INICIANDO", MINT);
         } else {
             aiActive = false;
             visualGuard.stop();
+            if (sessionRecorder != null) sessionRecorder.note("ia_detenida", "vision local pausada");
             obstacleOverlay.setVisibility(View.GONE);
             setPill(aiButton, "IA · PAUSADA", MUTED);
         }

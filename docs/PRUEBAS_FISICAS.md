@@ -181,6 +181,8 @@ adb pull /sdcard/Android/data/cl.farus.farusfly/files/sessions/ sesiones/
 Cada archivo `session-AAAAMMDD-HHMMSS.jsonl` contiene:
 
 - una línea `start` con versión, dispositivo, SDK, nombre del modelo y su SHA-256;
+- líneas `event` para hitos (inicio de sesión, conexión o desconexión del Mini 2, IA
+  iniciada o detenida) con tiempo relativo;
 - una línea `hazard` por alerta registrada, con `t` (segundos desde el inicio),
   `source`, `label`, `conf` y `box` normalizada 0..1;
 - una línea `summary` al cerrar con duración, número de eventos, suprimidos por

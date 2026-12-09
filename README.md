@@ -1,4 +1,4 @@
-# FarusFly AI 0.9.34 - Centro DJI + visión local
+# FarusFly AI 0.9.35 - Centro DJI + visión local
 
 Aplicación Android para DJI Mini 2 basada en DJI Mobile SDK V4.18. El Centro de Vuelo reúne funciones accesibles del controlador, cámara y sensores DJI, junto con herramientas creativas y análisis visual experimental de FarusFly.
 
@@ -39,7 +39,7 @@ La imagen en vivo nunca se recorta: las guías 9:16 se pueden mostrar u ocultar 
 
 ## Compilación y estado
 
-Versión candidata 0.9.34 (versionCode 52). Las pruebas unitarias incluyen asociación temporal, memoria lateral, la estimación de vegetación y ramas sobre cuadros sintéticos, el registro de sesión (supresión temporal, límite y resumen) y 1.200 pasos del simulador autónomo aislado sin colisión virtual. GitHub Actions debe ejecutar pruebas y compilar el APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI y simulación no demuestran que la conexión, cámara, seguimiento visual ni acceso microSD funcionen en Honor 400 Pro/Mini 2: aún requieren prueba física.
+Versión candidata 0.9.35 (versionCode 53). Las pruebas unitarias incluyen asociación temporal, memoria lateral, la estimación de vegetación y ramas sobre cuadros sintéticos, el registro de sesión (supresión temporal, límite y resumen) y 1.200 pasos del simulador autónomo aislado sin colisión virtual. GitHub Actions debe ejecutar pruebas y compilar el APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI y simulación no demuestran que la conexión, cámara, seguimiento visual ni acceso microSD funcionen en Honor 400 Pro/Mini 2: aún requieren prueba física.
 
 La clave DJI se configura en CI como secreto `DJI_APP_KEY`; no la añadas al código ni a commits.
 
@@ -54,9 +54,11 @@ Consulta [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md) para
 - Protocolo de pruebas físicas: [docs/PRUEBAS_FISICAS.md](docs/PRUEBAS_FISICAS.md)
 - Firma estable para pruebas: [docs/FIRMA_ESTABLE.md](docs/FIRMA_ESTABLE.md)
 
-## Novedades 0.9.34
+## Novedades 0.9.35
 
-Se añade un registro de sesión local en formato JSONL para que cada prueba física deje evidencia medible: versión de la app, hash del modelo, dispositivo, eventos de alerta con tiempo relativo, confianza y caja, eventos suprimidos por histéresis y un resumen al cerrar. El registro es opcional en la práctica (si falla, la vista y las alertas siguen igual), se guarda en almacenamiento propio de la app y no se envía a ningún servidor.
+El registro de sesión añade líneas `event` para los hitos que explican los cambios en el flujo de alertas: inicio de sesión, conexión o desconexión del Mini 2 y activación o pausa de la IA. Así el JSONL no solo dice qué se detectó, sino cuándo cambió el contexto de la prueba.
+
+Se incorpora también, desde 0.9.34, un registro de sesión local en formato JSONL para que cada prueba física deje evidencia medible: versión de la app, hash del modelo, dispositivo, eventos de alerta con tiempo relativo, confianza y caja, eventos suprimidos por histéresis y un resumen al cerrar. El registro es opcional en la práctica (si falla, la vista y las alertas siguen igual), se guarda en almacenamiento propio de la app y no se envía a ningún servidor.
 
 También se incorpora la posibilidad de firmar las APK con un keystore estable mediante secretos de CI, de modo que una compilación se instale sobre la anterior sin desinstalar. Sin esos secretos, la firma vuelve a la debug de siempre y CI no se rompe.
 

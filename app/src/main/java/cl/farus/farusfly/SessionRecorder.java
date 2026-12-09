@@ -13,6 +13,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -29,6 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class SessionRecorder implements HazardSink {
     private static final String FOLDER = "sessions";
     private static final int MAX_BUFFER = 1 << 16;
+    private static final long NOTE_COOLDOWN_MS = 2000L;
 
     private final File file;
     private final long startedAtMs;
@@ -36,6 +38,8 @@ public final class SessionRecorder implements HazardSink {
     private final String modelAsset;
     private final Context context;
     private final SessionLog log = new SessionLog();
+    private final Map<String, Long> lastNoteAt = new java.util.HashMap<>();
+    private final Object noteLock = new Object();
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private final AtomicBoolean closed = new AtomicBoolean();
     private volatile String failure = "";
@@ -119,6 +123,33 @@ public final class SessionRecorder implements HazardSink {
             String line = event.toJsonLine(startedAtMs);
             queue(line);
         }
+    }
+
+    /**
+     * Records a non-hazard milestone (connection, start or stop of the guard) so the
+     * evidence shows why the alert stream changed. Repeated identical notes within two
+     * seconds are collapsed to keep the file readable.
+     */
+    public void note(String name, String detail) {
+        if (closed.get() || name == null || name.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        String key = name + '|' + detail;
+        synchronized (noteLock) {
+            Long previous = lastNoteAt.get(key);
+            if (previous != null && now - previous < NOTE_COOLDOWN_MS) return;
+            lastNoteAt.put(key, now);
+        }
+        StringBuilder json = new StringBuilder(128);
+        json.append('{');
+        json.append("\"type\":\"event\"");
+        json.append(",\"t\":").append(String.format(Locale.ROOT, "%.3f",
+                Math.max(0L, now - startedAtMs) / 1000.0));
+        json.append(",\"name\":").append(HazardEvent.quote(name));
+        if (detail != null && !detail.isEmpty()) {
+            json.append(",\"detail\":").append(HazardEvent.quote(detail));
+        }
+        json.append('}');
+        queue(json.toString());
     }
 
     private void queue(String line) {
