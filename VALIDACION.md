@@ -49,6 +49,15 @@ Sesión con Honor 400 Pro (Android 16), RC-N1 y DJI Mini 2, APK `FarusFly-0.9.32
 - El metadato `com.dji.sdk.API_KEY` del APK tiene 24 caracteres, no es el marcador de relleno y su huella SHA-256 coincide con la clave real registrada en el portal DJI.
 - Firma verificada con el esquema v2 de Android, certificado `f43768af6531ea95560ca4f1933e6d1371f27199763afff2714beb9a0927e449`. Como no hay secretos de firma estable configurados, esta compilación usa el `debug.keystore` efímero del runner: cambia en cada ejecución y obliga a desinstalar antes de instalar otra APK de CI.
 
+## APK candidata 0.9.35 de CI
+
+- Añade líneas `event` al registro de sesión: inicio de sesión, conexión y desconexión del Mini 2, IA iniciada y detenida. Las notas idénticas se agrupan durante 2 s.
+- Artefacto del workflow del commit `e71b545` (run `48202448939`, conclusión `success`), descargado como `FarusFly-0.9.35-CI-debug.apk` en `C:\Users\Farus\Downloads`.
+- APK `app-debug.apk`: 136.652.575 bytes, SHA-256 `9af469a6789f996b3b23f915c1e44d6414e8cf2f0e148c8c1086dc9ea9df1257`, `versionCode 53`, `versionName 0.9.35`, `minSdk 26`, `targetSdk 36`.
+- El metadato `com.dji.sdk.API_KEY` del APK tiene 24 caracteres, no es el marcador de relleno y su huella SHA-256 coincide con la clave real registrada en el portal DJI.
+- Firma verificada con el esquema v2 de Android, certificado `e78d1efadf7ec6d5a37be8f33c4c0b80f29c9edde5828a4059d0a140d92d05dd`. Sigue siendo el `debug.keystore` efímero del runner.
+- Es la APK recomendada para el protocolo B0–B9: es la primera que deja evidencia estructurada de la sesión.
+
 ## Validación pendiente
 
 - Repetir la sesión de tierra registrando cifras: tiempo de descarga por archivo, desfase de audio al inicio y al final de clips de 1, 5 y 10 minutos, batería y temperatura del Honor tras 20–30 minutos de uso.
