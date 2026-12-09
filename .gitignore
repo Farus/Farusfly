@@ -1,0 +1,31 @@
+# --- Android / Gradle ---
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+captures/
+
+# --- Modelos y datos de visión (no se versionan) ---
+# Los pesos y los conjuntos de imágenes se guardan fuera del repositorio.
+datasets/*
+!datasets/README.md
+models/
+*.tflite
+*.onnx
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# --- Sistema ---
+Thumbs.db
+.DS_Store

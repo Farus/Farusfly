@@ -1,0 +1,14 @@
+[
+  {
+    "name": "arbol",
+    "color": "#2e7d32",
+    "type": "any",
+    "attributes": []
+  },
+  {
+    "name": "rama",
+    "color": "#6d4c41",
+    "type": "any",
+    "attributes": []
+  }
+]
