@@ -21,6 +21,7 @@ py -3 tools/extract_frames.py --input datasets/raw/videos --interval 3 --width 1
 - La carpeta de escena debe llamarse `AAAA-MM-DD_lugar_luz`.
 - Escribe en `datasets/frames/<escena>/` y en `datasets/manifest.csv`.
 - No modifica ni borra los videos originales.
+- Admite `.mp4`, `.mov`, `.mkv`, `.avi`, `.m4v`, `.webm` y `.ogv`.
 - `--dry-run` muestra el plan sin ejecutar nada.
 - `--overwrite` regenera una escena y rehace sus filas del manifest.
 
@@ -55,12 +56,29 @@ Código de salida: `0` correcto, `1` errores de datos, `2` error de uso.
 Definición de etiquetas para importar en CVAT. Ver
 [../docs/vision/GUIA_ETIQUETADO_CVAT.md](../docs/vision/GUIA_ETIQUETADO_CVAT.md).
 
+## VegetationEval.java y summarize_vegetation_eval.py
+
+Evaluación offline de la heurística `VegetationEstimator` sobre cuadros reales,
+sin tocar el APK. Reproduce el pipeline de la app (escala a 176 px de ancho con
+interpolación bilineal, extrae ARGB y llama al estimador):
+
+```powershell
+javac -encoding UTF-8 -d out `
+  app/src/main/java/cl/farus/farusfly/VegetationEstimator.java tools/eval/VegetationEval.java
+java -cp out VegetationEval datasets/frames datasets/evaluacion_vegetacion.csv
+py -3 tools/summarize_vegetation_eval.py datasets/evaluacion_vegetacion.csv `
+  --negative 2026-12-08_playa-arena_sol --negative 2026-12-08_puente-siuslaw_sol
+```
+
+`VegetationEval` escribe una fila por cuadro (escena, nivel, etiqueta, ratios,
+puntuación de rama). Solo sirve para medir; no modifica la app ni el umbral.
+
 ## Estado en este equipo
 
 - `check_coco_dataset.py`: ejecutado y probado con conjuntos sintéticos correctos e
   incorrectos (Python 3.14.2).
-- `extract_frames.py`: revisado y probado en modo `--dry-run`; **no se ha ejecutado una
-  extracción real porque ffmpeg no está instalado en este equipo**. La primera
-  extracción debe hacerse en un equipo con ffmpeg y comprobar que los nombres y el
-  manifest quedan como se describe.
+- `extract_frames.py`: ejecutado con ffmpeg 9.1 sobre 7 videos `.webm` (212 cuadros
+  extraídos, manifest generado). Funciona; la extracción de prueba usó videos públicos.
+- `VegetationEval.java`: ejecutado sobre 212 cuadros reales (7 escenas). Resultado en
+  `docs/vision/EVALUACION_HEURISTICA_2026-12-08.md`.
 - `cvat_labels.json`: JSON válido; no se ha importado todavía en una instancia de CVAT.

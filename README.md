@@ -52,6 +52,7 @@ Consulta [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md) para
 - Especificación del dataset: [docs/vision/DATASET_ARBOLES_RAMAS.md](docs/vision/DATASET_ARBOLES_RAMAS.md)
 - Etiquetado en CVAT: [docs/vision/GUIA_ETIQUETADO_CVAT.md](docs/vision/GUIA_ETIQUETADO_CVAT.md)
 - Protocolo de pruebas físicas: [docs/PRUEBAS_FISICAS.md](docs/PRUEBAS_FISICAS.md)
+- Evaluación de la heurística con video aéreo público: [docs/vision/EVALUACION_HEURISTICA_2026-12-08.md](docs/vision/EVALUACION_HEURISTICA_2026-12-08.md)
 - Firma estable para pruebas: [docs/FIRMA_ESTABLE.md](docs/FIRMA_ESTABLE.md)
 
 ## Novedades 0.9.35

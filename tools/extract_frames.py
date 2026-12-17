@@ -22,7 +22,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".avi", ".m4v"}
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm", ".ogv"}
 SCENE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}_[a-z0-9-]+_(sol|nublado|atardecer|sombra)$")
 MANIFEST_FIELDS = ["scene", "video", "frame", "timestamp_s", "split"]
 
