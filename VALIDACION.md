@@ -59,6 +59,16 @@ Sesión con Honor 400 Pro (Android 16), RC-N1 y DJI Mini 2, APK `FarusFly-0.9.32
 - Es la APK recomendada para el protocolo B0–B9: es la primera que deja evidencia estructurada de la sesión.
 - El workflow ahora verifica el APK antes de publicarlo: falla si falta, si `versionName` no coincide con `app/build.gradle`, si la firma no verifica o si la clave DJI es el marcador de relleno. Publica versión, tamaño, SHA-256 y certificado en el resumen del job. Verificado en el run `48203271719` (commit `4fd055e`, `success`).
 
+## APK candidata 0.9.36 de CI
+
+- Añade la exportación del registro de sesión desde **Centro de Vuelo**: tarjeta «REGISTRO DE SESIÓN» con recuento y último archivo, y botón **COMPARTIR ÚLTIMO REGISTRO** que comparte el `.jsonl` más reciente mediante `FileProvider` (solo lectura, sin permisos de almacenamiento). Nueva clase pura `SessionFiles` con pruebas unitarias (último, orden por fecha, tamaño legible, carpeta vacía o inexistente).
+- 53 pruebas unitarias pasan en local (12 clases), 0 fallos.
+- Artefacto del workflow del commit `d0368ec` (run `50189310384`, conclusión `success`), descargado como `FarusFly-0.9.36-CI-debug.apk` en `C:\Users\Farus\Downloads`.
+- APK `app-debug.apk`: 136.654.239 bytes, SHA-256 `53b4abee3ce0a41488c421776fdd677c37aea9830635a87654d0a879faab9fb3`, `versionCode 54`, `versionName 0.9.36`, `minSdk 26`, `targetSdk 36`.
+- El metadato `com.dji.sdk.API_KEY` del APK tiene 24 caracteres, no es el marcador de relleno y su huella SHA-256 coincide con la clave real registrada en el portal DJI.
+- Firma verificada con el esquema v2 de Android, certificado `195f3a404583b50fc027c64bb553d6e8d62da80c2460616889bf659e1f3b9c02`. Sigue siendo el `debug.keystore` efímero del runner: cambia en cada ejecución y obliga a desinstalar antes de instalar otra APK de CI.
+- El botón de compartir y la tarjeta se verificaron solo por compilación y pruebas JVM de `SessionFiles`; el `FileProvider` y el selector de Android aún no se han ejecutado en el Honor 400 Pro.
+
 ## Validación pendiente
 
 - Repetir la sesión de tierra registrando cifras: tiempo de descarga por archivo, desfase de audio al inicio y al final de clips de 1, 5 y 10 minutos, batería y temperatura del Honor tras 20–30 minutos de uso.
@@ -66,7 +76,7 @@ Sesión con Honor 400 Pro (Android 16), RC-N1 y DJI Mini 2, APK `FarusFly-0.9.32
 - Probar la app en vuelo real, siempre con control manual del piloto: vista en directo, grabación 4K/30 en la microSD, alertas de IA sobre terreno real y descarga del clip después de aterrizar. No hay vuelo autónomo ni evitación de obstáculos.
 - Medir la estimación de vegetación y ramas con imágenes reales del Mini 2: árboles a distintas distancias y horas del día, ramas finas contra cielo, follaje seco, sombras, paredes y toldos verdes. Registrar aciertos y falsos positivos antes de describirla como reconocimiento. Una caja ausente no despeja la ruta.
 - Seguir el protocolo medible de [docs/PRUEBAS_FISICAS.md](docs/PRUEBAS_FISICAS.md) y devolver la tabla rellenada, de modo que las sesiones queden con cifras y no como anécdota.
-- Confirmar en el Honor 400 Pro que el JSONL de sesión se crea, contiene la cabecera (versión, dispositivo, hash del modelo), registra eventos y termina con un resumen; extraerlo con `adb pull` y adjuntarlo a las pruebas. El escritor Android aún no se ha ejecutado en un teléfono.
+- Confirmar en el Honor 400 Pro que el JSONL de sesión se crea, contiene la cabecera (versión, dispositivo, hash del modelo), registra eventos y termina con un resumen; extraerlo con `adb pull` o con «COMPARTIR ÚLTIMO REGISTRO» y adjuntarlo a las pruebas. El escritor Android y el botón de compartir aún no se han ejecutado en un teléfono.
 - Verificar la firma estable con dos compilaciones consecutivas que compartan el mismo certificado y comprobar que la segunda se instala sobre la primera sin desinstalar.
 
 ## Límites
