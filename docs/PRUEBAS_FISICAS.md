@@ -7,11 +7,15 @@ Este protocolo complementa [VALIDACION.md](../VALIDACION.md).
 
 ## 1. Seguridad (obligatorio)
 
-- **Hélices retiradas y motores apagados** en todos los bloques de tierra (B0–B9).
-- No despegar en B0–B9. Si el dron se enciende para la microSD, queda en el suelo y
+- **Hélices retiradas y motores apagados** en todos los bloques de tierra (B0-B9).
+- No despegar en B0-B9. Si el dron se enciende para la microSD o para B7, queda en el suelo y
   sin hélices.
 - El bloque de vuelo (B10) es opcional, con **piloto manual**, hélices puestas, zona
-  despejada, normativa local y sin usar la IA para decidir la ruta.
+  despejada, normativa local y sin usar la IA para decidir la ruta. Los comandos de
+  despegue, aterrizaje, RTH y cancelar RTH piden confirmación en la app; la IA de
+  obstáculos solo genera avisos y no controla, frena ni evita nada.
+- Si el dron rechaza un comando o el comportamiento no es el esperado, aterrizar
+  manualmente con el RC-N1, anotar el mensaje literal y no repetir el vuelo hasta revisarlo.
 - Nunca apuntar el dron encendido a personas.
 - Si algo huele a quemado, se calienta o aparece un aviso de batería, apagar y anotar.
 
@@ -19,7 +23,7 @@ Este protocolo complementa [VALIDACION.md](../VALIDACION.md).
 
 - Honor 400 Pro con Android 16 y batería > 80 %.
 - RC-N1, cable, DJI Mini 2 con batería cargada y microSD con clips de prueba.
-- APK de CI más reciente; a la fecha de este documento, la `0.9.34` con registro de sesión.
+- APK de CI más reciente; a la fecha de este documento, la `0.9.37` con registro de sesión y vuelo manual básico (telemetría, despegue, aterrizaje, RTH, cancelar RTH y gimbal).
 - Cronómetro o el del teléfono.
 - Termómetro/app de temperatura y capturas de pantalla.
 - Opcional: PC con `adb` para capturar `logcat`.
@@ -34,7 +38,7 @@ Este protocolo complementa [VALIDACION.md](../VALIDACION.md).
 adb shell dumpsys package cl.farus.farusfly | Select-String versionName
 ```
 
-Debe coincidir con la versión de la APK instalada (`0.9.34` para la build actual).
+Debe coincidir con la versión de la APK instalada (`0.9.37` para la build actual).
 
 4. Anotar: fecha, hora, lugar, temperatura ambiente, luz (sol/nublado/sombra), versión
    de Android y modelo del teléfono.
@@ -108,15 +112,13 @@ negativas (pared verde, toldo, sombra, poste, cielo limpio).
 negativas. Es una heurística: este bloque mide su línea base, no la valida como
 reconocimiento.
 
-### B7 — Centro de vuelo en tierra
+### B7 - Centro de vuelo y HUD en tierra
 
-**Pasos:** consultar estado, fijar límites, intentar calibrar con motores apagados y con
-motores encendidos (sin hélices), actualizar Home.
+**Pasos:** con hélices retiradas y motores apagados: consultar la tarjeta de estado y el HUD de la pantalla de cámara (batería, satélites GPS, altura, distancia a Home, velocidad, modo, RTH), fijar límites, intentar calibrar con motores apagados y con motores encendidos (sin hélices), actualizar Home y probar la tarjeta **VUELO MANUAL** y la barra de vuelo (despegue, aterrizaje y RTH deben quedar bloqueados en tierra; gimbal ▲/▼ debe moverse en pasos de 10° dentro de -90°..+20°).
 
-**Registrar:** qué se bloquea y con qué mensaje; valores aplicados.
+**Registrar:** qué se bloquea y con qué mensaje; valores aplicados; telemetría mostrada frente a la del DJI Fly; posición del gimbal tras cada pulsación; si los diálogos de confirmación aparecen y cancelan correctamente.
 
-**Aceptación:** las calibraciones se bloquean con motores encendidos; los límites se
-aplican y persisten.
+**Aceptación:** las calibraciones se bloquean con motores encendidos; los límites se aplican y persisten; el HUD coincide con la telemetría del dron; despegue/aterrizaje/RTH se rechazan en tierra con mensaje claro; el gimbal respeta los límites.
 
 ### B8 — Consumo y temperatura
 
@@ -135,15 +137,13 @@ a los 30 min, avisos térmicos.
 
 **Aceptación:** recuperación en < 10 s sin reiniciar la app.
 
-### B10 — Vuelo real (opcional, piloto manual)
+### B10 - Vuelo real básico (opcional, piloto manual)
 
-**Pasos:** vuelo corto en zona despejada, sin confiar en la IA para la ruta.
+**Pasos:** en zona despejada, con hélices puestas, GPS estable, normativa local y batería suficiente: despegar con **DESPEGAR** y confirmar; mantener hover con el RC-N1; mover el gimbal ▲/▼ y anotar el ángulo mostrado; aterrizar con **ATERRIZAR** (y confirmar si el dron pide confirmación); en un segundo despegue corto, activar **RTH** y, si es seguro, probar **CANCELAR RTH**; aterrizar manualmente con el RC-N1 si es necesario.
 
-**Registrar:** estabilidad de la vista, latencia percibida, cortes, comportamiento de
-las alertas, aterrizaje.
+**Registrar:** altura y satélites antes de despegar; si el diálogo de confirmación aparece; tiempo hasta despegue/aterrizaje/RTH; mensajes literales del SDK o del dron; valores del HUD (batería, altura, distancia, velocidad, modo, RTH activo); posición del gimbal; comportamiento de las alertas de IA; si el piloto tuvo que tomar el control con el RC-N1.
 
-**Aceptación:** sin pérdida de vista ni bloqueo; el piloto mantiene el control en todo
-momento.
+**Aceptación:** cada comando exige confirmación y solo se envía con conexión y telemetría válidas; el RTH y su cancelación funcionan como se describe; el piloto mantiene el control manual en todo momento y la IA solo avisa. Cualquier rechazo del dron o comportamiento inseguro se anota como fallo y no se repite el vuelo hasta revisarlo.
 
 ## 5. Tabla de registro
 
@@ -161,8 +161,14 @@ Copiar y rellenar una fila por paso. Sin esta tabla, la sesión queda como anéc
 | B5 | 20 escenas IA |  |  |  |  |
 | B6 | 20 escenas vegetación |  |  |  |  |
 | B7 | Calibración bloqueada |  |  |  |  |
+| B7 | HUD y telemetría en tierra |  |  |  |  |
+| B7 | Comandos bloqueados en tierra |  |  |  |  |
+| B7 | Gimbal ▲/▼ en tierra |  |  |  |  |
 | B8 | 30 min consumo |  |  |  |  |
 | B9 | Reconexión |  |  |  |  |
+| B10 | Despegue y hover manual |  |  |  |  |
+| B10 | Aterrizaje |  |  |  |  |
+| B10 | RTH y cancelar RTH |  |  |  |  |
 
 ## 6. Captura de datos
 

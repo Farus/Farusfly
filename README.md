@@ -1,4 +1,4 @@
-# FarusFly AI 0.9.36 - Centro DJI + visión local
+# FarusFly AI 0.9.37 - Centro DJI + visión local
 
 Aplicación Android para DJI Mini 2 basada en DJI Mobile SDK V4.18. El Centro de Vuelo reúne funciones accesibles del controlador, cámara y sensores DJI, junto con herramientas creativas y análisis visual experimental de FarusFly.
 
@@ -6,11 +6,11 @@ Aplicación Android para DJI Mini 2 basada en DJI Mobile SDK V4.18. El Centro de
 
 Desde «CENTRO» en la pantalla de cámara se puede consultar estado y usar controles con confirmación:
 
-- Estado de vuelo: modo, altura barométrica, señal GPS y brújula.
+- Estado de vuelo: modo, altura barométrica, distancia a Home, velocidad, satélites GPS, brújula, batería y estado RTH.
+- **Vuelo manual** (tarjeta «VUELO MANUAL»): despegar, aterrizar (usa `confirmLanding` si el dron pide confirmación), regresar al punto de origen (RTH) y cancelar RTH. Cada comando pide confirmación explícita del piloto y comprueba antes conexión, telemetría y estado de vuelo.
 - Calibración de brújula e IMU desde DJI SDK, con avisos y bloqueo si los motores están encendidos o el dron está volando.
 - Ajuste del límite de altura, radio máximo y altura de regreso.
 - Actualización del punto de origen desde la posición actual del dron, solo en tierra y después de confirmar.
-- Regreso al punto de origen con confirmación explícita.
 - Importación GPX para dibujar una ruta de bicicleta, contar puntos y estimar distancia. En Mini 2 queda como planificación y revisión, no como piloto automático.
 - Selector compacto: Vídeo 4K/30, Fotografía DJI y Fotograma de video. El obturador circular cambia a modo Foto, fija toma única y envía `startShootPhoto`; solo informa éxito si el callback DJI responde sin error. La cámara guarda la foto fija en la microSD. Si DJI rechaza el disparo, permite descargar un video de la microSD, elegir un instante y guardar ese fotograma como JPEG.
 - Flujo guiado: **GRABAR DJI 4K/30 → VER VIDEOS DJI → CREAR VIDEO VERTICAL 9:16**. El original horizontal queda en la microSD y se descarga sin modificar a Galería → FarusFly.
@@ -21,6 +21,7 @@ El piloto sigue siendo responsable de revisar punto de origen, altura RTH, obst�
 ## Herramientas FarusFly
 
 - El APK abre directamente la pantalla de vuelo. Al conectar el Mini 2, activa la vista DJI automáticamente y reintenta si tarda en llegar el video.
+- La pantalla de cámara muestra un HUD de telemetría (batería, GPS, altura, distancia a Home, velocidad, modo, estado y RTH activo) y una barra de vuelo manual con **DESPEGAR**, **ATERRIZAR**, **RTH**, **CANCELAR RTH** y **GIMBAL ▲/▼**. Cada comando real pide confirmación del piloto; el vuelo manual se hace con los sticks del RC-N1 y la IA solo avisa. El gimbal se mueve en pasos de 10° dentro de -90° a +20°.
 - La vista DJI conserva toda la imagen; el botón pequeño 9:16 muestra u oculta las dos líneas guía del recorte vertical.
 - IA local con EfficientDet-Lite2 INT8 y categorías COCO, empaquetado para funcionar sin Internet. Analiza cuadros de hasta 640 px, dibuja cajas con confianza y permite tocar una persona, bicicleta o motocicleta para mantener un ID visual con predicción corta ante oclusiones. Los bordes muestran recordatorios recientes de textura u objetos laterales. Muestra tamaño aparente, no metros, y no controla el vuelo. La precisión y latencia siguen pendientes de prueba en Honor/Mini 2.
 - Estimación de vegetación y ramas sobre la misma vista: analiza color, textura y orientación de bordes, dibuja su propia caja (`POSIBLE VEGETACIÓN`, `POSIBLE RAMA`) y avisa en la barra de estado. Es una heurística, no un modelo entrenado: puede fallar con paredes verdes, toldos, sombras o ramas muy finas. No mide distancias, no frena y no pilota. La precisión real de esta estimación no está medida.
@@ -39,7 +40,7 @@ La imagen en vivo nunca se recorta: las guías 9:16 se pueden mostrar u ocultar 
 
 ## Compilación y estado
 
-Versión candidata 0.9.36 (versionCode 54). Las pruebas unitarias incluyen asociación temporal, memoria lateral, la estimación de vegetación y ramas sobre cuadros sintéticos, el registro de sesión (supresión temporal, límite y resumen), la selección y descripción de archivos de sesión y 1.200 pasos del simulador autónomo aislado sin colisión virtual. GitHub Actions debe ejecutar pruebas y compilar el APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI y simulación no demuestran que la conexión, cámara, seguimiento visual ni acceso microSD funcionen en Honor 400 Pro/Mini 2: aún requieren prueba física.
+Versión candidata 0.9.37 (versionCode 55). Las 63 pruebas unitarias (13 clases) incluyen asociación temporal, memoria lateral, la estimación de vegetación y ramas sobre cuadros sintéticos, el registro de sesión (supresión temporal, límite y resumen), la selección y descripción de archivos de sesión, los límites de gimbal, el formato del HUD y los bloqueos de comandos de vuelo de `FlightTelemetry`, y 1.200 pasos del simulador autónomo aislado sin colisión virtual. GitHub Actions debe ejecutar pruebas y compilar el APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI y simulación no demuestran que la conexión, cámara, seguimiento visual, acceso microSD ni los comandos de vuelo funcionen en Honor 400 Pro/Mini 2: aún requieren prueba física.
 
 La clave DJI se configura en CI como secreto `DJI_APP_KEY`; no la añadas al código ni a commits.
 
@@ -54,6 +55,10 @@ Consulta [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md) para
 - Protocolo de pruebas físicas: [docs/PRUEBAS_FISICAS.md](docs/PRUEBAS_FISICAS.md)
 - Evaluación de la heurística con video aéreo público: [docs/vision/EVALUACION_HEURISTICA_2026-12-08.md](docs/vision/EVALUACION_HEURISTICA_2026-12-08.md)
 - Firma estable para pruebas: [docs/FIRMA_ESTABLE.md](docs/FIRMA_ESTABLE.md)
+
+## Novedades 0.9.37
+
+FarusFly añade lo básico para volar con el Mini 2: HUD de telemetría en la pantalla de cámara (batería, satélites GPS, altura, distancia a Home, velocidad horizontal, modo, estado y RTH activo) y barra de vuelo manual con **DESPEGAR**, **ATERRIZAR**, **RTH**, **CANCELAR RTH** y **GIMBAL ▲/▼**. En «Centro de Vuelo» se añade la tarjeta **VUELO MANUAL** con los mismos comandos y la telemetría amplía batería, distancia a Home, velocidad y RTH. Cada comando real pide confirmación explícita y comprueba conexión, telemetría y estado; el aterrizaje usa `confirmLanding` si el dron lo solicita. El gimbal se limita a -90°..+20° en pasos de 10°. La IA de obstáculos sigue siendo solo de aviso y el pilotaje manual se hace con el RC-N1; ni el HUD ni los comandos se han probado todavía en vuelo real.
 
 ## Novedades 0.9.36
 

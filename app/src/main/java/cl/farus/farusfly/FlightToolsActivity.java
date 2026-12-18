@@ -31,12 +31,15 @@ import java.util.function.Consumer;
 
 import androidx.core.content.FileProvider;
 
+import dji.common.battery.BatteryState;
 import dji.common.camera.SettingsDefinitions;
 import dji.common.camera.ResolutionAndFrameRate;
 import dji.common.error.DJIError;
 import dji.common.flightcontroller.FlightControllerState;
+import dji.common.model.LocationCoordinate2D;
 import dji.common.util.CommonCallbacks;
 import dji.sdk.base.BaseProduct;
+import dji.sdk.battery.Battery;
 import dji.sdk.camera.Camera;
 import dji.sdk.flightcontroller.Compass;
 import dji.sdk.flightcontroller.FlightController;
@@ -70,8 +73,16 @@ public final class FlightToolsActivity extends Activity {
     private Button sdRecordButton;
     private boolean sdRecording;
     private boolean commandPending;
+    private boolean flightCommandPending;
     private FlightController activeController;
+    private Battery activeBattery;
     private volatile FlightControllerState latestState;
+    private volatile BatteryState latestBattery;
+    private final BatteryState.Callback batteryCallback = new BatteryState.Callback() {
+        @Override public void onUpdate(BatteryState state) {
+            latestBattery = state;
+        }
+    };
     private TextView routeSummary;
     private TextView logText;
     private RoutePreviewView routePreview;
@@ -108,6 +119,19 @@ public final class FlightToolsActivity extends Activity {
         stateCard.addView(telemetryText);
         root.addView(stateCard, spaced(0, 0, 0, dp(12)));
 
+        LinearLayout flightCard = card();
+        flightCard.addView(text("VUELO MANUAL", 13, MINT, true));
+        flightCard.addView(text("Comandos reales al Mini 2. Cada uno pide confirmación. El pilotaje manual se hace con los sticks del RC-N1; la IA solo avisa y no controla el dron.", 12, MUTED, false),
+                spaced(0, dp(6), 0, dp(8)));
+        flightCard.addView(button("DESPEGAR", this::confirmTakeOff),
+                spaced(0, 0, 0, dp(7)));
+        flightCard.addView(button("ATERRIZAR", this::confirmLanding),
+                spaced(0, 0, 0, dp(7)));
+        flightCard.addView(button("REGRESAR AL PUNTO DE ORIGEN (RTH)", this::confirmGoHome),
+                spaced(0, 0, 0, dp(7)));
+        flightCard.addView(button("CANCELAR RTH", this::confirmCancelGoHome));
+        root.addView(flightCard, spaced(0, 0, 0, dp(12)));
+
         LinearLayout sensorCard = card();
         sensorCard.addView(text("SENSORES Y CALIBRACIÓN", 13, MINT, true));
         sensorCard.addView(text("Calibra solo si el estado DJI lo recomienda. Hazlo en tierra, sin objetos metálicos ni imanes cerca.", 12, MUTED, false),
@@ -131,9 +155,7 @@ public final class FlightToolsActivity extends Activity {
                 spaced(0, 0, 0, dp(7)));
         safetyCard.addView(button("DESACTIVAR LÍMITE DE DISTANCIA", () -> confirmDisableRadiusLimit()),
                 spaced(0, 0, 0, dp(7)));
-        safetyCard.addView(button("ACTUALIZAR PUNTO DE ORIGEN", this::confirmSetHome),
-                spaced(0, 0, 0, dp(7)));
-        safetyCard.addView(button("REGRESAR AL PUNTO DE ORIGEN", this::confirmGoHome));
+        safetyCard.addView(button("ACTUALIZAR PUNTO DE ORIGEN", this::confirmSetHome));
         root.addView(safetyCard, spaced(0, 0, 0, dp(12)));
 
         LinearLayout cameraCard = card();
@@ -242,6 +264,11 @@ public final class FlightToolsActivity extends Activity {
             activeController = null;
             latestState = null;
         }
+        if (activeBattery != null) {
+            try { activeBattery.setStateCallback(null); } catch (RuntimeException ignored) { }
+            activeBattery = null;
+            latestBattery = null;
+        }
         super.onPause();
     }
 
@@ -293,6 +320,14 @@ public final class FlightToolsActivity extends Activity {
                     }
                 });
             }
+            Battery battery = aircraft.getBattery();
+            if (battery != null && activeBattery != battery) {
+                if (activeBattery != null) {
+                    try { activeBattery.setStateCallback(null); } catch (RuntimeException ignored) { }
+                }
+                activeBattery = battery;
+                battery.setStateCallback(batteryCallback);
+            }
             FlightControllerState state = latestState;
             if (state == null) {
                 connectionText.setText("Conectado: " + String.valueOf(aircraft.getModel()));
@@ -301,6 +336,20 @@ public final class FlightToolsActivity extends Activity {
             }
             double altitude = state.getAircraftLocation() == null
                     ? 0.0 : state.getAircraftLocation().getAltitude();
+            double distance = 0.0;
+            try {
+                LocationCoordinate2D home = state.getHomeLocation();
+                if (state.getAircraftLocation() != null && home != null && state.isHomeLocationSet()) {
+                    distance = GeoMath.distanceMeters(home.getLatitude(), home.getLongitude(),
+                            state.getAircraftLocation().getLatitude(),
+                            state.getAircraftLocation().getLongitude());
+                }
+            } catch (RuntimeException ignored) { }
+            float speed = FlightTelemetry.horizontalSpeed(state.getVelocityX(), state.getVelocityY());
+            BatteryState batteryState = latestBattery;
+            int batteryPercent = batteryState == null ? -1 : batteryState.getChargeRemainingInPercent();
+            String rth = state.isGoingHome()
+                    ? "RTH ACTIVO (" + safe(state.getGoHomeExecutionState()) + ")" : "inactivo";
             Compass compass = controller.getCompass();
             String heading = compass == null ? "—"
                     : String.format(Locale.getDefault(), "%.0f°", compass.getHeading());
@@ -308,10 +357,12 @@ public final class FlightToolsActivity extends Activity {
                     : String.valueOf(compass.getCalibrationState());
             connectionText.setText("Conectado: " + String.valueOf(aircraft.getModel()));
             telemetryText.setText(String.format(Locale.getDefault(),
-                    "Modo: %s   ·   Altura: %.1f m%nGPS: %s   ·   Brújula: %s%nMotores: %s   ·   Vuelo: %s",
-                    safe(state.getFlightModeString()), altitude, safe(state.getGPSSignalLevel()),
-                    compassState + " / " + heading, state.areMotorsOn() ? "encendidos" : "apagados",
-                    state.isFlying() ? "sí" : "no"));
+                    "%s   ·   GPS: %s (%d satélites)   ·   Altura: %.1f m%nDistancia a Home: %.0f m   ·   Velocidad: %.1f m/s%nModo: %s   ·   Vuelo: %s   ·   Motores: %s%nBrújula: %s%nRTH: %s",
+                    FlightTelemetry.batteryLabel(batteryPercent), safe(state.getGPSSignalLevel()),
+                    state.getSatelliteCount(), altitude, distance, speed,
+                    safe(state.getFlightModeString()), state.isFlying() ? "sí" : "no",
+                    state.areMotorsOn() ? "encendidos" : "apagados",
+                    compassState + " / " + heading, rth));
         } catch (RuntimeException | LinkageError error) {
             connectionText.setText("Conectado; esperando telemetría del SDK DJI.");
             telemetryText.setText(error.getClass().getSimpleName() + ": " + safe(error.getMessage()));
@@ -468,15 +519,131 @@ public final class FlightToolsActivity extends Activity {
                 .show();
     }
 
+    private void confirmTakeOff() {
+        if (flightCommandPending) { setMessage("Espera a que termine el comando de vuelo anterior."); return; }
+        Aircraft aircraft = connectedAircraft();
+        FlightController controller = aircraft == null ? null : aircraft.getFlightController();
+        FlightControllerState state = latestState;
+        String blocked = FlightTelemetry.takeoffBlockReason(controller != null, state != null,
+                state != null && state.isFlying(), state != null && state.areMotorsOn());
+        if (blocked != null) { setMessage("Despegue bloqueado: " + blocked); return; }
+        int satellites = state.getSatelliteCount();
+        new AlertDialog.Builder(this)
+                .setTitle("Despegar el Mini 2")
+                .setMessage("El Mini 2 encenderá los motores y despegará hasta unos 1,2 m. Confirma que el área está despejada, sin personas cerca, con GPS estable (" + satellites + " satélites) y que la normativa local permite el vuelo. Ten el RC-N1 listo para pilotar manualmente.")
+                .setNegativeButton("CANCELAR", null)
+                .setPositiveButton("DESPEGAR", (dialog, which) -> {
+                    if (flightCommandPending) return;
+                    flightCommandPending = true;
+                    setMessage("Enviando despegue al Mini 2…");
+                    try {
+                        controller.startTakeoff(error -> runOnUiThread(() -> {
+                            flightCommandPending = false;
+                            showResult("Despegue", error);
+                        }));
+                    } catch (RuntimeException | LinkageError error) {
+                        flightCommandPending = false;
+                        setMessage("No se pudo enviar el despegue: " + safe(error.getMessage()));
+                    }
+                })
+                .show();
+    }
+
+    private void confirmLanding() {
+        if (flightCommandPending) { setMessage("Espera a que termine el comando de vuelo anterior."); return; }
+        Aircraft aircraft = connectedAircraft();
+        FlightController controller = aircraft == null ? null : aircraft.getFlightController();
+        FlightControllerState state = latestState;
+        String blocked = FlightTelemetry.landingBlockReason(controller != null, state != null,
+                state != null && state.isFlying(), state != null && state.areMotorsOn());
+        if (blocked != null) { setMessage("Aterrizaje bloqueado: " + blocked); return; }
+        boolean confirmationNeeded = state.isLandingConfirmationNeeded();
+        new AlertDialog.Builder(this)
+                .setTitle(confirmationNeeded ? "Confirmar aterrizaje" : "Aterrizar el Mini 2")
+                .setMessage(confirmationNeeded
+                        ? "El Mini 2 pide confirmación para continuar el aterrizaje. Confirma solo si el punto de descenso está despejado."
+                        : "El Mini 2 descenderá y aterrizará en el punto actual. Confirma que el suelo está despejado, sin personas ni obstáculos, y que tienes el RC-N1 a mano para cancelar o corregir.")
+                .setNegativeButton("CANCELAR", null)
+                .setPositiveButton(confirmationNeeded ? "CONFIRMAR" : "ATERRIZAR", (dialog, which) -> {
+                    if (flightCommandPending) return;
+                    flightCommandPending = true;
+                    setMessage(confirmationNeeded
+                            ? "Confirmando aterrizaje en el Mini 2…"
+                            : "Enviando aterrizaje al Mini 2…");
+                    try {
+                        if (confirmationNeeded) {
+                            controller.confirmLanding(error -> runOnUiThread(() -> {
+                                flightCommandPending = false;
+                                showResult("Confirmar aterrizaje", error);
+                            }));
+                        } else {
+                            controller.startLanding(error -> runOnUiThread(() -> {
+                                flightCommandPending = false;
+                                showResult("Aterrizaje", error);
+                            }));
+                        }
+                    } catch (RuntimeException | LinkageError error) {
+                        flightCommandPending = false;
+                        setMessage("No se pudo enviar el aterrizaje: " + safe(error.getMessage()));
+                    }
+                })
+                .show();
+    }
+
     private void confirmGoHome() {
-        FlightController controller = controller();
-        if (controller == null) return;
+        if (flightCommandPending) { setMessage("Espera a que termine el comando de vuelo anterior."); return; }
+        Aircraft aircraft = connectedAircraft();
+        FlightController controller = aircraft == null ? null : aircraft.getFlightController();
+        FlightControllerState state = latestState;
+        String blocked = FlightTelemetry.rthBlockReason(controller != null, state != null,
+                state != null && state.isFlying(), state != null && state.isGoingHome());
+        if (blocked != null) { setMessage("RTH bloqueado: " + blocked); return; }
         new AlertDialog.Builder(this)
                 .setTitle("Regresar al punto de origen")
                 .setMessage("El Mini 2 iniciará RTH hacia el Home Point registrado. Comprueba que el punto sea correcto, que la altura RTH supere los obstáculos y que el área de retorno esté despejada.")
                 .setNegativeButton("CANCELAR", null)
-                .setPositiveButton("INICIAR RTH", (dialog, which) ->
-                        controller.startGoHome(error -> showResult("Regreso RTH", error)))
+                .setPositiveButton("INICIAR RTH", (dialog, which) -> {
+                    if (flightCommandPending) return;
+                    flightCommandPending = true;
+                    setMessage("Enviando regreso RTH al Mini 2…");
+                    try {
+                        controller.startGoHome(error -> runOnUiThread(() -> {
+                            flightCommandPending = false;
+                            showResult("Regreso RTH", error);
+                        }));
+                    } catch (RuntimeException | LinkageError error) {
+                        flightCommandPending = false;
+                        setMessage("No se pudo enviar el RTH: " + safe(error.getMessage()));
+                    }
+                })
+                .show();
+    }
+
+    private void confirmCancelGoHome() {
+        if (flightCommandPending) { setMessage("Espera a que termine el comando de vuelo anterior."); return; }
+        Aircraft aircraft = connectedAircraft();
+        FlightController controller = aircraft == null ? null : aircraft.getFlightController();
+        boolean goingHome = latestState != null && latestState.isGoingHome();
+        String blocked = FlightTelemetry.cancelRthBlockReason(controller != null, goingHome);
+        if (blocked != null) { setMessage("Cancelar RTH: " + blocked); return; }
+        new AlertDialog.Builder(this)
+                .setTitle("Cancelar regreso RTH")
+                .setMessage("El Mini 2 detendrá el regreso automático y quedará bajo tu control con el RC-N1 en la posición y altura actuales. Confirma que tienes control visual y estás listo para pilotar.")
+                .setNegativeButton("NO CANCELAR", null)
+                .setPositiveButton("CANCELAR RTH", (dialog, which) -> {
+                    if (flightCommandPending) return;
+                    flightCommandPending = true;
+                    setMessage("Cancelando regreso RTH…");
+                    try {
+                        controller.cancelGoHome(error -> runOnUiThread(() -> {
+                            flightCommandPending = false;
+                            showResult("Cancelar RTH", error);
+                        }));
+                    } catch (RuntimeException | LinkageError error) {
+                        flightCommandPending = false;
+                        setMessage("No se pudo cancelar el RTH: " + safe(error.getMessage()));
+                    }
+                })
                 .show();
     }
 

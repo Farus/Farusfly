@@ -57,12 +57,20 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import dji.common.battery.BatteryState;
 import dji.common.camera.ResolutionAndFrameRate;
 import dji.common.camera.SettingsDefinitions;
 import dji.common.error.DJIError;
 import dji.common.flightcontroller.FlightControllerState;
+import dji.common.flightcontroller.LocationCoordinate3D;
+import dji.common.gimbal.GimbalState;
+import dji.common.gimbal.Rotation;
+import dji.common.gimbal.RotationMode;
+import dji.common.model.LocationCoordinate2D;
+import dji.sdk.battery.Battery;
 import dji.sdk.camera.Camera;
 import dji.sdk.flightcontroller.FlightController;
+import dji.sdk.gimbal.Gimbal;
 import dji.sdk.media.DownloadListener;
 import dji.sdk.media.MediaFile;
 import dji.sdk.media.MediaManager;
@@ -71,7 +79,13 @@ import dji.sdk.base.BaseProduct;
 import dji.sdk.sdkmanager.DJISDKManager;
 import java.util.Locale;
 
-/** DJI Fly-inspired landscape camera screen. Preview and recording only; no flight commands. */
+/**
+ * DJI Fly-inspired landscape flight screen: live preview, camera, telemetry and the
+ * manual flight basics (takeoff, landing, RTH and gimbal) with pilot confirmation.
+ *
+ * <p>Stick flying is done with the RC-N1. The visual AI only raises alerts and never
+ * sends flight commands.</p>
+ */
 public final class DjiFlyActivity extends Activity {
     private static final int DJI_PERMISSION = 201;
     private static final int PICK_VERTICAL_SOURCE = 203;
@@ -89,7 +103,34 @@ public final class DjiFlyActivity extends Activity {
     private ObstacleOverlayView obstacleOverlay;
     private PortraitGuideView portraitGuideView;
     private TextView linkBadge, cameraBadge, statusLine, recordStatus, frameHint;
+    private TextView telemetryHud;
     private TextView connectButton, aiButton, guideToggleButton, alarmToggleButton;
+    private volatile FlightControllerState latestFlightState;
+    private volatile BatteryState latestBatteryState;
+    private volatile float gimbalPitch;
+    private volatile boolean gimbalStateKnown;
+    private FlightController flightControllerRef;
+    private Battery batteryRef;
+    private Gimbal gimbalRef;
+    private boolean flightCommandPending;
+    private final FlightControllerState.Callback flightStateCallback = state -> {
+        if (state != null) latestFlightState = state;
+    };
+    private final BatteryState.Callback batteryStateCallback = state -> {
+        if (state != null) latestBatteryState = state;
+    };
+    private final GimbalState.Callback gimbalStateCallback = state -> {
+        if (state != null && state.getAttitudeInDegrees() != null) {
+            gimbalPitch = state.getAttitudeInDegrees().getPitch();
+            gimbalStateKnown = true;
+        }
+    };
+    private final Runnable telemetryClock = new Runnable() {
+        @Override public void run() {
+            updateTelemetryHud();
+            if (djiConnected) uiHandler.postDelayed(this, 500L);
+        }
+    };
     private TextView ambientAudioButton;
     private boolean portraitGuideVisible = true;
     private boolean audibleAlertsEnabled = true;
@@ -176,6 +217,23 @@ public final class DjiFlyActivity extends Activity {
         }
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (djiConnected) {
+            attachFlightTelemetry(connectedAircraft());
+            uiHandler.removeCallbacks(telemetryClock);
+            uiHandler.post(telemetryClock);
+        } else {
+            updateTelemetryHud();
+        }
+    }
+
+    @Override protected void onPause() {
+        uiHandler.removeCallbacks(telemetryClock);
+        detachFlightTelemetry();
+        super.onPause();
+    }
+
     private void createFlightScreen(String previousInterruption) {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -198,6 +256,7 @@ public final class DjiFlyActivity extends Activity {
         buildLeftControls(root);
         buildRightControls(root);
         buildBottomBar(root);
+        buildFlightBar(root);
         updateCompositionGuide();
         setContentView(root);
         updateAudioButton();
@@ -248,12 +307,18 @@ public final class DjiFlyActivity extends Activity {
                         djiVideo.setProductConnected(true);
                         djiVideo.start();
                         recordStatus.setText("Vista en vivo automática · Mini 2 conectado\nGraba el original 4K/30 en la microSD");
+                        attachFlightTelemetry(connectedAircraft());
+                        uiHandler.removeCallbacks(telemetryClock);
+                        uiHandler.post(telemetryClock);
                     } else {
                         if (visualGuard != null) visualGuard.stop();
                         aiActive = false;
                         obstacleOverlay.setVisibility(View.GONE);
                         djiVideo.setProductConnected(false);
                         recordStatus.setText("La vista en vivo se activa al conectar el Mini 2\nEl video DJI se guarda en la microSD");
+                        uiHandler.removeCallbacks(telemetryClock);
+                        detachFlightTelemetry();
+                        updateTelemetryHud();
                     }
                     diagnostics.record(connected ? "Mini 2 conectado; cámara iniciada"
                             : "desconexión del Mini 2");
@@ -474,15 +539,313 @@ public final class DjiFlyActivity extends Activity {
         state.addView(frameHint);
         bar.addView(state, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView gps = text("GPS / ALTITUD / DISTANCIA: —", 10, MUTED, false);
-        gps.setGravity(Gravity.CENTER);
-        gps.setPadding(dp(8), dp(6), dp(8), dp(6));
-        gps.setBackground(roundRect(0x5524323A, dp(8), 0));
-        bar.addView(gps);
+        telemetryHud = text("SIN TELEMETRÍA", 10, MUTED, false);
+        telemetryHud.setGravity(Gravity.CENTER);
+        telemetryHud.setPadding(dp(8), dp(6), dp(8), dp(6));
+        telemetryHud.setBackground(roundRect(0x5524323A, dp(8), 0));
+        bar.addView(telemetryHud);
 
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         params.setMargins(dp(8), 0, dp(8), dp(8));
         root.addView(bar, params);
+    }
+
+    private void buildFlightBar(FrameLayout root) {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(5), dp(4), dp(5), dp(4));
+        bar.setBackground(roundRect(0xCC071018, dp(11), 0x334E6873));
+
+        addFlightAction(bar, "▲ DESPEGAR", this::confirmTakeoff);
+        addFlightAction(bar, "▼ ATERRIZAR", this::confirmLanding);
+        addFlightAction(bar, "⌂ RTH", this::confirmRth);
+        addFlightAction(bar, "✕ CANCELAR RTH", this::confirmCancelRth);
+        addFlightAction(bar, "GIMBAL ▲", () -> moveGimbal(FlightTelemetry.GIMBAL_STEP));
+        addFlightAction(bar, "GIMBAL ▼", () -> moveGimbal(-FlightTelemetry.GIMBAL_STEP));
+
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-2, -2,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        params.setMargins(0, 0, 0, dp(72));
+        root.addView(bar, params);
+    }
+
+    private void addFlightAction(LinearLayout bar, String label, Runnable action) {
+        TextView chip = text(label, 9, WHITE, true);
+        chip.setGravity(Gravity.CENTER);
+        chip.setMinHeight(dp(40));
+        chip.setPadding(dp(7), dp(4), dp(7), dp(4));
+        chip.setBackground(roundRect(0xCC1B2A32, dp(8), 0x334E6873));
+        chip.setOnClickListener(view -> action.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.setMargins(dp(2), 0, dp(2), 0);
+        bar.addView(chip, params);
+    }
+
+    private void attachFlightTelemetry(Aircraft aircraft) {
+        detachFlightTelemetry();
+        if (aircraft == null) return;
+        try {
+            FlightController controller = aircraft.getFlightController();
+            if (controller != null) {
+                controller.setStateCallback(flightStateCallback);
+                flightControllerRef = controller;
+            }
+        } catch (RuntimeException | LinkageError ignored) { }
+        try {
+            Battery battery = aircraft.getBattery();
+            if (battery != null) {
+                battery.setStateCallback(batteryStateCallback);
+                batteryRef = battery;
+            }
+        } catch (RuntimeException | LinkageError ignored) { }
+        try {
+            Gimbal gimbal = aircraft.getGimbal();
+            if (gimbal != null) {
+                gimbal.setStateCallback(gimbalStateCallback);
+                gimbalRef = gimbal;
+            }
+        } catch (RuntimeException | LinkageError ignored) { }
+    }
+
+    private void detachFlightTelemetry() {
+        FlightController controller = flightControllerRef;
+        flightControllerRef = null;
+        if (controller != null) {
+            try { controller.setStateCallback(null); } catch (RuntimeException | LinkageError ignored) { }
+        }
+        Battery battery = batteryRef;
+        batteryRef = null;
+        if (battery != null) {
+            try { battery.setStateCallback(null); } catch (RuntimeException | LinkageError ignored) { }
+        }
+        Gimbal gimbal = gimbalRef;
+        gimbalRef = null;
+        if (gimbal != null) {
+            try { gimbal.setStateCallback(null); } catch (RuntimeException | LinkageError ignored) { }
+        }
+        latestFlightState = null;
+        latestBatteryState = null;
+        gimbalStateKnown = false;
+    }
+
+    private void updateTelemetryHud() {
+        if (telemetryHud == null) return;
+        if (!djiConnected) {
+            telemetryHud.setText(FlightTelemetry.hud(false, false, false, false, false,
+                    null, -1, 0, 0f, 0f, 0f));
+            return;
+        }
+        FlightControllerState state = latestFlightState;
+        if (state == null) {
+            telemetryHud.setText(FlightTelemetry.hud(true, false, false, false, false,
+                    null, -1, 0, 0f, 0f, 0f));
+            return;
+        }
+        float altitude = 0f;
+        float distance = 0f;
+        LocationCoordinate3D location = state.getAircraftLocation();
+        LocationCoordinate2D home = state.getHomeLocation();
+        if (location != null) altitude = location.getAltitude();
+        if (location != null && home != null && state.isHomeLocationSet()) {
+            try {
+                distance = (float) GeoMath.distanceMeters(home.getLatitude(), home.getLongitude(),
+                        location.getLatitude(), location.getLongitude());
+            } catch (RuntimeException ignored) { }
+        }
+        BatteryState battery = latestBatteryState;
+        int percent = battery == null ? -1 : battery.getChargeRemainingInPercent();
+        telemetryHud.setText(FlightTelemetry.hud(true, true, state.isFlying(), state.areMotorsOn(),
+                state.isGoingHome(), state.getFlightModeString(), percent, state.getSatelliteCount(),
+                altitude, distance,
+                FlightTelemetry.horizontalSpeed(state.getVelocityX(), state.getVelocityY())));
+    }
+
+    private void confirmTakeoff() {
+        if (flightCommandPending) { setStatus("Espera a que termine el comando de vuelo anterior."); return; }
+        Aircraft aircraft = connectedAircraft();
+        FlightController controller = aircraft == null ? null : aircraft.getFlightController();
+        FlightControllerState state = latestFlightState;
+        String blocked = FlightTelemetry.takeoffBlockReason(controller != null, state != null,
+                state != null && state.isFlying(), state != null && state.areMotorsOn());
+        if (blocked != null) { showMediaNotice("Despegue no disponible", blocked); return; }
+        int satellites = state.getSatelliteCount();
+        new AlertDialog.Builder(this)
+                .setTitle("Despegar el Mini 2")
+                .setMessage("El Mini 2 encenderá los motores y despegará hasta unos 1,2 m. Confirma que el área está despejada, sin personas cerca, con GPS estable (" + satellites + " satélites) y que la normativa local permite el vuelo. Ten el RC-N1 listo para pilotar manualmente.")
+                .setNegativeButton("CANCELAR", null)
+                .setPositiveButton("DESPEGAR", (dialog, which) -> {
+                    if (flightCommandPending) return;
+                    flightCommandPending = true;
+                    if (sessionRecorder != null) sessionRecorder.note("vuelo_despegue", "confirmado por el piloto");
+                    setStatus("Enviando despegue al Mini 2…");
+                    try {
+                        controller.startTakeoff(error -> runOnUiThread(() -> {
+                            flightCommandPending = false;
+                            if (isDestroyed()) return;
+                            if (error == null) {
+                                setStatus("Despegue aceptado por el SDK; el Mini 2 está despegando.");
+                            } else {
+                                setStatus("Despegue rechazado: " + error);
+                                showMediaNotice("Despegue", "El SDK o el dron rechazaron el despegue: " + error);
+                            }
+                        }));
+                    } catch (RuntimeException | LinkageError error) {
+                        flightCommandPending = false;
+                        showMediaNotice("Despegue", "No se pudo enviar el comando: " + error);
+                    }
+                })
+                .show();
+    }
+
+    private void confirmLanding() {
+        if (flightCommandPending) { setStatus("Espera a que termine el comando de vuelo anterior."); return; }
+        Aircraft aircraft = connectedAircraft();
+        FlightController controller = aircraft == null ? null : aircraft.getFlightController();
+        FlightControllerState state = latestFlightState;
+        String blocked = FlightTelemetry.landingBlockReason(controller != null, state != null,
+                state != null && state.isFlying(), state != null && state.areMotorsOn());
+        if (blocked != null) { showMediaNotice("Aterrizaje no disponible", blocked); return; }
+        boolean confirmationNeeded = state.isLandingConfirmationNeeded();
+        new AlertDialog.Builder(this)
+                .setTitle(confirmationNeeded ? "Confirmar aterrizaje" : "Aterrizar el Mini 2")
+                .setMessage(confirmationNeeded
+                        ? "El Mini 2 pide confirmación para continuar el aterrizaje. Confirma solo si el punto de descenso está despejado."
+                        : "El Mini 2 descenderá y aterrizará en el punto actual. Confirma que el suelo está despejado, sin personas ni obstáculos, y que tienes el RC-N1 a mano para cancelar o corregir.")
+                .setNegativeButton("CANCELAR", null)
+                .setPositiveButton(confirmationNeeded ? "CONFIRMAR" : "ATERRIZAR", (dialog, which) -> {
+                    if (flightCommandPending) return;
+                    flightCommandPending = true;
+                    if (sessionRecorder != null) {
+                        sessionRecorder.note("vuelo_aterrizaje", confirmationNeeded ? "confirmar aterrizaje" : "confirmado por el piloto");
+                    }
+                    setStatus(confirmationNeeded ? "Confirmando aterrizaje en el Mini 2…" : "Enviando aterrizaje al Mini 2…");
+                    try {
+                        if (confirmationNeeded) {
+                            controller.confirmLanding(error -> runOnUiThread(() -> {
+                                flightCommandPending = false;
+                                if (isDestroyed()) return;
+                                if (error == null) setStatus("Aterrizaje confirmado en el Mini 2.");
+                                else {
+                                    setStatus("Confirmar aterrizaje rechazado: " + error);
+                                    showMediaNotice("Confirmar aterrizaje", "El SDK o el dron rechazaron la confirmación: " + error);
+                                }
+                            }));
+                        } else {
+                            controller.startLanding(error -> runOnUiThread(() -> {
+                                flightCommandPending = false;
+                                if (isDestroyed()) return;
+                                if (error == null) setStatus("Aterrizaje aceptado por el SDK; el Mini 2 está descendiendo.");
+                                else {
+                                    setStatus("Aterrizaje rechazado: " + error);
+                                    showMediaNotice("Aterrizaje", "El SDK o el dron rechazaron el aterrizaje: " + error);
+                                }
+                            }));
+                        }
+                    } catch (RuntimeException | LinkageError error) {
+                        flightCommandPending = false;
+                        showMediaNotice("Aterrizaje", "No se pudo enviar el comando: " + error);
+                    }
+                })
+                .show();
+    }
+
+    private void confirmRth() {
+        if (flightCommandPending) { setStatus("Espera a que termine el comando de vuelo anterior."); return; }
+        Aircraft aircraft = connectedAircraft();
+        FlightController controller = aircraft == null ? null : aircraft.getFlightController();
+        FlightControllerState state = latestFlightState;
+        String blocked = FlightTelemetry.rthBlockReason(controller != null, state != null,
+                state != null && state.isFlying(), state != null && state.isGoingHome());
+        if (blocked != null) { showMediaNotice("RTH no disponible", blocked); return; }
+        new AlertDialog.Builder(this)
+                .setTitle("Regresar al punto de origen")
+                .setMessage("El Mini 2 iniciará RTH hacia el Home Point registrado. Comprueba que el punto sea correcto, que la altura RTH supere los obstáculos y que el área de retorno esté despejada. Si el viento o la altura no son seguros, cancela el RTH y aterriza manualmente con el RC-N1.")
+                .setNegativeButton("CANCELAR", null)
+                .setPositiveButton("INICIAR RTH", (dialog, which) -> {
+                    if (flightCommandPending) return;
+                    flightCommandPending = true;
+                    if (sessionRecorder != null) sessionRecorder.note("vuelo_rth", "confirmado por el piloto");
+                    setStatus("Enviando regreso RTH al Mini 2…");
+                    try {
+                        controller.startGoHome(error -> runOnUiThread(() -> {
+                            flightCommandPending = false;
+                            if (isDestroyed()) return;
+                            if (error == null) setStatus("RTH aceptado por el SDK; el Mini 2 está regresando al punto de origen.");
+                            else {
+                                setStatus("RTH rechazado: " + error);
+                                showMediaNotice("Regreso RTH", "El SDK o el dron rechazaron el RTH: " + error);
+                            }
+                        }));
+                    } catch (RuntimeException | LinkageError error) {
+                        flightCommandPending = false;
+                        showMediaNotice("Regreso RTH", "No se pudo enviar el comando: " + error);
+                    }
+                })
+                .show();
+    }
+
+    private void confirmCancelRth() {
+        if (flightCommandPending) { setStatus("Espera a que termine el comando de vuelo anterior."); return; }
+        Aircraft aircraft = connectedAircraft();
+        FlightController controller = aircraft == null ? null : aircraft.getFlightController();
+        FlightControllerState state = latestFlightState;
+        String blocked = FlightTelemetry.cancelRthBlockReason(controller != null,
+                state != null && state.isGoingHome());
+        if (blocked != null) { showMediaNotice("Cancelar RTH no disponible", blocked); return; }
+        new AlertDialog.Builder(this)
+                .setTitle("Cancelar regreso RTH")
+                .setMessage("El Mini 2 detendrá el regreso automático y quedará bajo tu control con el RC-N1 en la posición y altura actuales. Confirma que tienes control visual y estás listo para pilotar.")
+                .setNegativeButton("NO CANCELAR", null)
+                .setPositiveButton("CANCELAR RTH", (dialog, which) -> {
+                    if (flightCommandPending) return;
+                    flightCommandPending = true;
+                    if (sessionRecorder != null) sessionRecorder.note("vuelo_cancelar_rth", "confirmado por el piloto");
+                    setStatus("Cancelando regreso RTH…");
+                    try {
+                        controller.cancelGoHome(error -> runOnUiThread(() -> {
+                            flightCommandPending = false;
+                            if (isDestroyed()) return;
+                            if (error == null) setStatus("RTH cancelado; el Mini 2 queda bajo control manual del RC-N1.");
+                            else {
+                                setStatus("Cancelar RTH rechazado: " + error);
+                                showMediaNotice("Cancelar RTH", "El SDK o el dron rechazaron la cancelación: " + error);
+                            }
+                        }));
+                    } catch (RuntimeException | LinkageError error) {
+                        flightCommandPending = false;
+                        showMediaNotice("Cancelar RTH", "No se pudo enviar el comando: " + error);
+                    }
+                })
+                .show();
+    }
+
+    private void moveGimbal(float deltaDegrees) {
+        Aircraft aircraft = connectedAircraft();
+        Gimbal gimbal = aircraft == null ? null : aircraft.getGimbal();
+        if (gimbal == null) { setStatus("Gimbal no disponible: conecta el Mini 2."); return; }
+        if (!gimbalStateKnown) { setStatus("Esperando telemetría del gimbal…"); return; }
+        float target = FlightTelemetry.nextGimbalPitch(gimbalPitch, deltaDegrees);
+        Rotation rotation = new Rotation.Builder()
+                .mode(RotationMode.ABSOLUTE_ANGLE)
+                .pitch(target)
+                .roll(Rotation.NO_ROTATION)
+                .yaw(Rotation.NO_ROTATION)
+                .time(0.2)
+                .build();
+        try {
+            gimbal.rotate(rotation, error -> runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (error == null) {
+                    gimbalPitch = target;
+                    setStatus(String.format(Locale.ROOT, "Gimbal inclinado a %.0f°", target));
+                } else {
+                    setStatus("Gimbal rechazado: " + error);
+                }
+            }));
+        } catch (RuntimeException | LinkageError error) {
+            setStatus("No se pudo mover el gimbal: " + error);
+        }
     }
 
     private void createVerticalVideo() {
@@ -2148,6 +2511,8 @@ public final class DjiFlyActivity extends Activity {
 
     @Override protected void onDestroy() {
         uiHandler.removeCallbacks(sdRecordingClock);
+        uiHandler.removeCallbacks(telemetryClock);
+        detachFlightTelemetry();
         try { unregisterReceiver(usbPermissionReceiver); } catch (IllegalArgumentException ignored) { }
         cancelMediaListTimeout();
         clearMediaStateListener();

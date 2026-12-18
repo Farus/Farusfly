@@ -2,7 +2,7 @@
 
 ## Evidencia disponible en la rama candidata
 
-- La candidata 0.9.35 (versionCode 53) añade líneas `event` al registro de sesión (conexión, desconexión, IA iniciada o detenida) y conserva todo lo de 0.9.34: registro JSONL local, firma estable opcional por secretos, estimación de vegetación y ramas y lo de 0.9.32 (audio ambiente, microSD, captura y seguimiento visual). La precisión real de la visión debe medirse en Honor 400 Pro y Mini 2.
+- La candidata 0.9.37 (versionCode 55) añade lo básico para volar: HUD de telemetría en la pantalla de cámara, barra de vuelo manual (despegar, aterrizar, RTH, cancelar RTH y gimbal) y tarjeta «VUELO MANUAL» en Centro de Vuelo, con confirmación del piloto y comprobaciones de seguridad. Conserva todo lo de 0.9.36 (exportación del registro de sesión por `FileProvider`), 0.9.35 (líneas `event`), 0.9.34 (registro JSONL local, firma estable opcional) y lo anterior (vegetación y ramas, seguimiento visual, audio ambiente, microSD, captura). La precisión real de la visión y el funcionamiento de los comandos de vuelo deben medirse en Honor 400 Pro y Mini 2.
 - El registro de sesión se escribe en `Android/data/cl.farus.farusfly/files/sessions/` y no requiere permisos. Sus reglas (histéresis de 2 s por clase y fuente, límite de 2.000 eventos y resumen) tienen pruebas unitarias con Java puro; el escritor Android no se ha ejecutado todavía en un teléfono. Un fallo de escritura desactiva el registro sin afectar la vista ni las alertas.
 - EfficientDet-Lite2 INT8 procesa cuadros de hasta 640 px. Persona, bicicleta y motocicleta reciben IDs asociados por posición, solapamiento y predicción breve; el usuario puede tocar una caja para marcarla. Los bordes conservan durante 3,5 s recordatorios de textura u objetos, pero no observan fuera de cámara. Distancia en metros sigue no validada.
 - La vegetación y las ramas no usan una clase COCO: las estima `VegetationEstimator` con color, textura y orientación de bordes, en cuadros reducidos a 176 px de ancho. Dibuja su propia caja (`POSIBLE VEGETACIÓN`, `POSIBLE RAMA`) y solo alerta. Dispone de 8 pruebas unitarias con cuadros sintéticos (cielo limpio, copa densa en el corredor, vegetación en una esquina, superficie verde lisa, pared gris, rama fina diagonal, tablero de alta frecuencia y entrada inválida). Es una heurística: su precisión real, sus falsos positivos y su comportamiento con follaje real no están medidos.
@@ -69,7 +69,15 @@ Sesión con Honor 400 Pro (Android 16), RC-N1 y DJI Mini 2, APK `FarusFly-0.9.32
 - Firma verificada con el esquema v2 de Android, certificado `195f3a404583b50fc027c64bb553d6e8d62da80c2460616889bf659e1f3b9c02`. Sigue siendo el `debug.keystore` efímero del runner: cambia en cada ejecución y obliga a desinstalar antes de instalar otra APK de CI.
 - El botón de compartir y la tarjeta se verificaron solo por compilación y pruebas JVM de `SessionFiles`; el `FileProvider` y el selector de Android aún no se han ejecutado en el Honor 400 Pro.
 
+## APK candidata 0.9.37 de CI
+
+- Añade lo básico para volar con el Mini 2: HUD de telemetría (batería, satélites GPS, altura, distancia a Home, velocidad, modo, estado y RTH activo) y barra de vuelo manual en la pantalla de cámara; tarjeta «VUELO MANUAL» y telemetría ampliada en Centro de Vuelo. Comandos: despegar (`startTakeoff`), aterrizar (`startLanding` o `confirmLanding` si el dron pide confirmación), RTH (`startGoHome`), cancelar RTH (`cancelGoHome`) y gimbal en pasos de 10° dentro de -90°..+20°. Cada comando real exige confirmación explícita y comprobaciones previas de conexión, telemetría y estado. `FlightTelemetry` concentra el formato del HUD, los límites de gimbal y los bloqueos, con pruebas JVM.
+- La IA de obstáculos sigue siendo solo de aviso y no controla, frena ni evita; el pilotaje manual se hace con los RC-N1. No se implementaron virtual sticks ni movimiento autónomo.
+- 63 pruebas unitarias pasan en local (13 clases), 0 fallos.
+
 ## Validación pendiente
+
+- Probar en tierra (B7, hélices retiradas y motores apagados) el HUD, la telemetría ampliada, el gimbal y los bloqueos de despegue/aterrizaje/RTH; y en vuelo manual real (B10, opcional) los comandos de despegue, aterrizaje, RTH y cancelar RTH, con confirmación del piloto y zona despejada. Ninguno de estos controles se ha ejecutado todavía en el Honor 400 Pro ni en el Mini 2.
 
 - Repetir la sesión de tierra registrando cifras: tiempo de descarga por archivo, desfase de audio al inicio y al final de clips de 1, 5 y 10 minutos, batería y temperatura del Honor tras 20–30 minutos de uso.
 - Medir latencia p50/p95, FPS y precisión/recall de personas, bicicletas y vehículos con videos etiquetados y referencias de distancia. Las cajas no miden metros ni despejan una ruta. EfficientDet-Lite2 no tiene etiquetas árbol/ramas.
