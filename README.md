@@ -1,4 +1,4 @@
-# FarusFly AI 0.9.35 - Centro DJI + visión local
+# FarusFly AI 0.9.36 - Centro DJI + visión local
 
 Aplicación Android para DJI Mini 2 basada en DJI Mobile SDK V4.18. El Centro de Vuelo reúne funciones accesibles del controlador, cámara y sensores DJI, junto con herramientas creativas y análisis visual experimental de FarusFly.
 
@@ -24,7 +24,7 @@ El piloto sigue siendo responsable de revisar punto de origen, altura RTH, obst�
 - La vista DJI conserva toda la imagen; el botón pequeño 9:16 muestra u oculta las dos líneas guía del recorte vertical.
 - IA local con EfficientDet-Lite2 INT8 y categorías COCO, empaquetado para funcionar sin Internet. Analiza cuadros de hasta 640 px, dibuja cajas con confianza y permite tocar una persona, bicicleta o motocicleta para mantener un ID visual con predicción corta ante oclusiones. Los bordes muestran recordatorios recientes de textura u objetos laterales. Muestra tamaño aparente, no metros, y no controla el vuelo. La precisión y latencia siguen pendientes de prueba en Honor/Mini 2.
 - Estimación de vegetación y ramas sobre la misma vista: analiza color, textura y orientación de bordes, dibuja su propia caja (`POSIBLE VEGETACIÓN`, `POSIBLE RAMA`) y avisa en la barra de estado. Es una heurística, no un modelo entrenado: puede fallar con paredes verdes, toldos, sombras o ramas muy finas. No mide distancias, no frena y no pilota. La precisión real de esta estimación no está medida.
-- Registro de sesión local: guarda un JSONL en `Android/data/cl.farus.farusfly/files/sessions/` con versión, hash del modelo, eventos de alerta (clase, confianza, caja y tiempo) y un resumen. Sirve para medir las pruebas físicas con datos. No se sube a ningún servidor, no pide permisos de almacenamiento y un fallo de escritura no interrumpe la vista ni las alertas.
+- Registro de sesión local: guarda un JSONL en `Android/data/cl.farus.farusfly/files/sessions/` con versión, hash del modelo, eventos de alerta (clase, confianza, caja y tiempo) y un resumen. Desde 0.9.36, «Centro de Vuelo» muestra el último registro y permite compartirlo con el selector de Android (correo, Drive, Telegram…) sin necesidad de ADB. Sirve para medir las pruebas físicas con datos. No se sube a ningún servidor por sí solo, no pide permisos de almacenamiento y un fallo de escritura no interrumpe la vista ni las alertas.
 - Se quitó la grabación de la vista del teléfono. La grabación nativa DJI sigue disponible en 4K/30 y guarda el original en la microSD.
 - Audio ambiente opcional desde el micrófono del teléfono. La sincronización estima los inicios a partir de la petición/confirmación DJI, ajusta la deriva de reloj usando la duración de las pistas y permite un ajuste manual persistente: mantén pulsado MIC para calibrarlo. Esto corrige desfases constantes, pero la precisión final necesita probarse con clips reales del RC-N1/Mini 2/Honor. El original DJI queda intacto.
 - Studio con simulador local, autonomía virtual aislada, obstáculos programados (árbol, ramas y muralla), perfiles para bici/moto, Reverse Reveal AI y ejemplos de QuickShots. Las etiquetas del simulador no provienen de la cámara.
@@ -39,7 +39,7 @@ La imagen en vivo nunca se recorta: las guías 9:16 se pueden mostrar u ocultar 
 
 ## Compilación y estado
 
-Versión candidata 0.9.35 (versionCode 53). Las pruebas unitarias incluyen asociación temporal, memoria lateral, la estimación de vegetación y ramas sobre cuadros sintéticos, el registro de sesión (supresión temporal, límite y resumen) y 1.200 pasos del simulador autónomo aislado sin colisión virtual. GitHub Actions debe ejecutar pruebas y compilar el APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI y simulación no demuestran que la conexión, cámara, seguimiento visual ni acceso microSD funcionen en Honor 400 Pro/Mini 2: aún requieren prueba física.
+Versión candidata 0.9.36 (versionCode 54). Las pruebas unitarias incluyen asociación temporal, memoria lateral, la estimación de vegetación y ramas sobre cuadros sintéticos, el registro de sesión (supresión temporal, límite y resumen), la selección y descripción de archivos de sesión y 1.200 pasos del simulador autónomo aislado sin colisión virtual. GitHub Actions debe ejecutar pruebas y compilar el APK debug con Android SDK 36, Gradle 8.13 y JDK 17. CI y simulación no demuestran que la conexión, cámara, seguimiento visual ni acceso microSD funcionen en Honor 400 Pro/Mini 2: aún requieren prueba física.
 
 La clave DJI se configura en CI como secreto `DJI_APP_KEY`; no la añadas al código ni a commits.
 
@@ -54,6 +54,10 @@ Consulta [AUDITORIA_Y_PLAN_FARUSFLY_AI.md](AUDITORIA_Y_PLAN_FARUSFLY_AI.md) para
 - Protocolo de pruebas físicas: [docs/PRUEBAS_FISICAS.md](docs/PRUEBAS_FISICAS.md)
 - Evaluación de la heurística con video aéreo público: [docs/vision/EVALUACION_HEURISTICA_2026-12-08.md](docs/vision/EVALUACION_HEURISTICA_2026-12-08.md)
 - Firma estable para pruebas: [docs/FIRMA_ESTABLE.md](docs/FIRMA_ESTABLE.md)
+
+## Novedades 0.9.36
+
+«Centro de Vuelo» incorpora la tarjeta **REGISTRO DE SESIÓN**: muestra cuántos registros hay y el nombre y tamaño del último, y el botón **COMPARTIR ÚLTIMO REGISTRO** lo envía con el selector de Android mediante `FileProvider` (solo lectura, sin permisos de almacenamiento). Así puedes entregar el `.jsonl` de la prueba física sin ADB. `SessionFiles` concentra la selección y el formato con pruebas unitarias.
 
 ## Novedades 0.9.35
 

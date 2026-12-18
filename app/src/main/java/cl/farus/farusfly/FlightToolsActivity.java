@@ -20,6 +20,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.view.View;
 import android.graphics.drawable.GradientDrawable;
+import java.io.File;
 import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,8 @@ import java.io.InputStream;
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserFactory;
 import java.util.function.Consumer;
+
+import androidx.core.content.FileProvider;
 
 import dji.common.camera.SettingsDefinitions;
 import dji.common.camera.ResolutionAndFrameRate;
@@ -70,6 +73,7 @@ public final class FlightToolsActivity extends Activity {
     private FlightController activeController;
     private volatile FlightControllerState latestState;
     private TextView routeSummary;
+    private TextView logText;
     private RoutePreviewView routePreview;
     private final List<RoutePoint> routePoints = new ArrayList<>();
     private static final int REQUEST_GPX = 740;
@@ -163,6 +167,15 @@ public final class FlightToolsActivity extends Activity {
                 spaced(0, dp(8), 0, 0));
         root.addView(routeCard, spaced(0, 0, 0, dp(12)));
 
+        LinearLayout logCard = card();
+        logCard.addView(text("REGISTRO DE SESIÓN", 13, MINT, true));
+        logCard.addView(text("Evidencia local de la sesión en JSONL (inicio, conexión, eventos de la IA). No incluye video ni la clave DJI. Puedes compartir el último archivo con tu PC o correo.", 12, MUTED, false),
+                spaced(0, dp(6), 0, dp(8)));
+        logText = text("Comprobando registros guardados…", 12, TEXT, false);
+        logCard.addView(logText, spaced(0, 0, 0, dp(8)));
+        logCard.addView(button("COMPARTIR ÚLTIMO REGISTRO", this::shareLatestSession));
+        root.addView(logCard, spaced(0, 0, 0, dp(12)));
+
         LinearLayout farusCard = card();
         farusCard.addView(text("TECNOLOGÍA FARUSFLY", 13, MINT, true));
         farusCard.addView(text("IA visual experimental · video vertical 9:16 y micrófono del teléfono · perfiles de seguimiento y Reverse Reveal en Studio · simulador GPS local.", 12, MUTED, false),
@@ -185,8 +198,41 @@ public final class FlightToolsActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        updateLogSummary();
         handler.removeCallbacks(refreshTask);
         handler.post(refreshTask);
+    }
+
+    private void updateLogSummary() {
+        if (logText == null) return;
+        logText.setText(SessionFiles.describe(SessionRecorder.sessionsFolder(this)));
+    }
+
+    private void shareLatestSession() {
+        File folder = SessionRecorder.sessionsFolder(this);
+        File latest = SessionFiles.latest(folder);
+        if (latest == null) {
+            updateLogSummary();
+            logText.setText("Aún no hay registros de sesión guardados.");
+            return;
+        }
+        try {
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".provider", latest);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.putExtra(Intent.EXTRA_SUBJECT, "Registro de sesión FarusFly · " + latest.getName());
+            send.putExtra(Intent.EXTRA_TEXT,
+                    "Registro local de sesión FarusFly (JSONL). Sin video ni clave DJI.");
+            send.setClipData(android.content.ClipData.newUri(getContentResolver(), "sesión", uri));
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(send, "Compartir registro de sesión"));
+        } catch (RuntimeException error) {
+            String detail = error.getMessage() == null
+                    ? error.getClass().getSimpleName() : error.getMessage();
+            logText.setText("No se pudo compartir el registro: " + detail
+                    + "\nPuedes copiar la carpeta Android/data/cl.farus.farusfly/files/sessions/ por USB.");
+        }
     }
 
     @Override protected void onPause() {

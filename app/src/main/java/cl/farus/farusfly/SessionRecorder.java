@@ -53,12 +53,17 @@ public final class SessionRecorder implements HazardSink {
         this.startedAtMs = System.currentTimeMillis();
     }
 
+    /** App-specific folder where session logs are written; no storage permission needed. */
+    public static File sessionsFolder(Context context) {
+        File base = context.getExternalFilesDir(null);
+        if (base == null) base = context.getFilesDir();
+        return new File(base, FOLDER);
+    }
+
     /** @return a working recorder, or {@code null} when local storage is unavailable */
     public static SessionRecorder start(Context context, String version, String modelAsset) {
         try {
-            File base = context.getExternalFilesDir(null);
-            if (base == null) base = context.getFilesDir();
-            File folder = new File(base, FOLDER);
+            File folder = sessionsFolder(context);
             if (!folder.isDirectory() && !folder.mkdirs()) return null;
             String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
             File target = new File(folder, "session-" + stamp + ".jsonl");

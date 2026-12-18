@@ -166,6 +166,16 @@ Copiar y rellenar una fila por paso. Sin esta tabla, la sesión queda como anéc
 
 ## 6. Captura de datos
 
+### Compartir el JSONL desde la app (desde 0.9.36, sin ADB)
+
+1. Pulsa **CENTRO** en la barra de la pantalla de cámara para abrir **Centro de Vuelo**
+   al terminar la sesión, antes de desinstalar la app.
+2. En la tarjeta **REGISTRO DE SESIÓN** verifica que aparece al menos un registro y el
+   nombre del último.
+3. Pulsa **COMPARTIR ÚLTIMO REGISTRO** y elige correo, Drive, Telegram o el destino que
+   prefieras. La app comparte solo el `.jsonl` en modo lectura; no incluye video ni la
+   clave DJI.
+
 ### Registro de sesión JSONL (desde 0.9.34)
 
 La app escribe un archivo por sesión en el almacenamiento propio de la app. No pide
@@ -206,7 +216,8 @@ adb shell dumpsys package cl.farus.farusfly > paquete.txt
 - Capturas de pantalla de cada mensaje de error.
 - Grabar la pantalla durante los bloques B5 y B6.
 - Anotar los tiempos con el cronómetro del teléfono.
-- El JSONL se puede sacar después conectando el teléfono por USB y copiando la carpeta
+- El JSONL se puede compartir desde «Centro de Vuelo» con **COMPARTIR ÚLTIMO REGISTRO**
+  (desde 0.9.36), o sacar después conectando el teléfono por USB y copiando la carpeta
   `Android/data/cl.farus.farusfly/files/sessions/` desde el explorador de archivos.
 
 ## 7. Qué enviar al terminar
