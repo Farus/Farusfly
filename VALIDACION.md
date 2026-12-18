@@ -74,6 +74,11 @@ Sesión con Honor 400 Pro (Android 16), RC-N1 y DJI Mini 2, APK `FarusFly-0.9.32
 - Añade lo básico para volar con el Mini 2: HUD de telemetría (batería, satélites GPS, altura, distancia a Home, velocidad, modo, estado y RTH activo) y barra de vuelo manual en la pantalla de cámara; tarjeta «VUELO MANUAL» y telemetría ampliada en Centro de Vuelo. Comandos: despegar (`startTakeoff`), aterrizar (`startLanding` o `confirmLanding` si el dron pide confirmación), RTH (`startGoHome`), cancelar RTH (`cancelGoHome`) y gimbal en pasos de 10° dentro de -90°..+20°. Cada comando real exige confirmación explícita y comprobaciones previas de conexión, telemetría y estado. `FlightTelemetry` concentra el formato del HUD, los límites de gimbal y los bloqueos, con pruebas JVM.
 - La IA de obstáculos sigue siendo solo de aviso y no controla, frena ni evita; el pilotaje manual se hace con los RC-N1. No se implementaron virtual sticks ni movimiento autónomo.
 - 63 pruebas unitarias pasan en local (13 clases), 0 fallos.
+- Artefacto del workflow del commit `a11bd53` (run `50192109735`, conclusión `success`), descargado como `FarusFly-0.9.37-CI-debug.apk` en `C:\Users\Farus\Downloads`.
+- APK `app-debug.apk`: 136.666.843 bytes, SHA-256 `c5d7963cae21a304de3b79fa122d71715dd6ff2a796cb6273a4ace4117249b66`, `versionCode 55`, `versionName 0.9.37`, `minSdk 26`, `targetSdk 36`.
+- El metadato `com.dji.sdk.API_KEY` del APK tiene 24 caracteres, no es el marcador de relleno y su huella SHA-256 coincide con la clave real registrada en el portal DJI.
+- Firma verificada con el esquema v2 de Android, certificado `1822ac4d7df45884e275b5bdb71f1b967df75b56ca2fda54b46373c3d02e0e93`. Sigue siendo el `debug.keystore` efímero del runner: cambia en cada ejecución y obliga a desinstalar antes de instalar otra APK de CI.
+- El HUD, la telemetría ampliada, la barra de vuelo, la tarjeta «VUELO MANUAL», los diálogos de confirmación, los bloqueos, los comandos de despegue/aterrizaje/RTH/cancelar RTH y el gimbal se verificaron solo por compilación y pruebas JVM de `FlightTelemetry`; no se han ejecutado en el Honor 400 Pro ni en el Mini 2. El vuelo B10 no se ha realizado.
 
 ## Validación pendiente
 
